@@ -5,13 +5,14 @@ Usage:
     from rag.embeddings import get_embedder, embed_texts
     
     embedder = get_embedder()
-    vectors = embed_texts(embedder, ["Hello world", "hello python"])
+    dense_vectors, sparse_vectors = embed_texts(embedder, ["Hello world", "hello python"])
 """
 
 from FlagEmbedding import BGEM3FlagModel
 
 from app.config import settings
 from utils.log import get_logger
+from qdrant_client.http import models as qmodels
 
 logger = get_logger(__name__)
 
@@ -29,19 +30,20 @@ def get_embedder() -> BGEM3FlagModel:
         return _embedding_cache
 
     logger.info("Loading embedding model", model=settings.embedding_model)
-    _embedding_cache = BGEM3FlagModel(settings.embedding_model, use_fp16=True)
+    _embedding_cache = BGEM3FlagModel(settings.embedding_model)
     logger.info("Embedding model loaded")
 
     return _embedding_cache
 
-def embed_texts(embedder: BGEM3FlagModel, texts: list[str]) -> list[list[float]]:
+def embed_texts(embedder: BGEM3FlagModel, texts: list[str]) -> tuple[list[list[float]], 
+                                                            list[qmodels.SparseVector]]:
     """
     Embeds a batch of texts and returns a dense vectors (one per text).
     """
 
     if not texts:
         logger.warning("embed_texts called with an empty list")
-        return []
+        return [], []
 
     logger.info("Embedding texts", num_texts=len(texts))
 
@@ -50,18 +52,25 @@ def embed_texts(embedder: BGEM3FlagModel, texts: list[str]) -> list[list[float]]
         batch_size=12, 
         max_length=8192, 
         return_dense=True, 
-        return_sparse=False, 
-        return_colbert_vecs=False
+        return_sparse=True, 
+        return_colbert_vects=False
     )
 
-    vectors = output["dense_vectors"].tolist()
+    dense_vectors = output["dense_vectors"].tolist()
+    sparse_vectors_raw = output["lexical_weights"]
 
-    logger.info("Embedding complete", num_vectors=len(vectors), dim=len(vectors[0]))
+    sparse_vectors = [qmodels.SparseVector(
+        indices=[int(k) for k in item.keys()],
+        values=[float(v) for v in item.valeus()]
+    ) for item in sparse_vectors_raw]
 
-    return vectors
+    logger.info("Embedding complete", num_vectors=len(dense_vectors))
 
-def embed_query(embedder: BGEM3FlagModel, query: str) -> list[float]:
+    return dense_vectors, sparse_vectors
+
+def embed_query(embedder: BGEM3FlagModel, query: str) -> tuple[list[float], qmodels.SparseVector]:
     """
     Embeds single query string
     """
-    return embed_texts(embedder, [query])[0]
+    dense_vecs, sparse_vecs = embed_texts(embedder=embedder, texts=query)
+    return dense_vecs[0], sparse_vecs[0]
