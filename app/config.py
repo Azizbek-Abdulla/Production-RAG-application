@@ -45,4 +45,5 @@ def get_settings() -> Settings:
     """Cached so .env is parsed once per process, not on every input."""
     return Settings()
 
+
 settings = get_settings()

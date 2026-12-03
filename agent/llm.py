@@ -13,10 +13,11 @@ from tools.web_search import search_on_web
 def get_base_llm(model_name: str | None = None) -> ChatOpenAI:
     model = ChatOpenAI(
         model=model_name or settings.simple_llm,
-        api_key=settings.openai_api_key, 
+        api_key=settings.openai_api_key,
         temperature=settings.llm_temperature,
-        )
+    )
     return model
+
 
 @lru_cache(maxsize=1)
 def get_llm() -> Runnable:

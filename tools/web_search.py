@@ -20,9 +20,10 @@ def extract_full_text(url: str, max_chars: int = 1500) -> str:
     except Exception:
         return ""
 
+
 @tool
 def search_on_web(query: str) -> str:
-    """Search the web for real-time events, current facts, 
+    """Search the web for real-time events, current facts,
         or information not found in uploaded documents.
 
     Args:
@@ -38,7 +39,7 @@ def search_on_web(query: str) -> str:
                 url = r.get("href", "")
                 text = extract_full_text(url) or r.get("body", "")
                 formatted.append(
-                    f"Title: {r.get("title", "")},\nURL: {r.get("href", "")}\nText: {text}"
+                    f"Title: {r.get('title', '')},\nURL: {r.get('href', '')}\nText: {text}"
                 )
             return "\n\n---\n\n".join(formatted)
     except Exception as exc:

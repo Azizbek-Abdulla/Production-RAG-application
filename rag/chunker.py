@@ -8,6 +8,7 @@ from utils.log import get_logger
 
 logger = get_logger(__name__)
 
+
 @dataclass
 class Chunk:
     """One unit of text that will become one vector in Qdrant"""
@@ -18,43 +19,44 @@ class Chunk:
     chunk_id: int
     metadata: dict = field(default_factory=dict)
 
+
 def parse_document(file_path: str):
     """
     Uses docling to convert a raw file into a structured document object
     with page-level text already extracted.
     """
-    logger.info("Parsing document", file_path = file_path)
+    logger.info("Parsing document", file_path=file_path)
 
     converter = DocumentConverter()
     result = converter.convert(file_path)
 
     num_pages = len(result.document.pages)
-    logger.info("Document parsed", file_path = file_path, num_pages = num_pages)
+    logger.info("Document parsed", file_path=file_path, num_pages=num_pages)
 
     return result.document
 
+
 def get_text_splitter(
-        chunk_size: int = 1000,
-        chunk_overlap: int = 150
-    ) -> RecursiveCharacterTextSplitter:
+    chunk_size: int = 1000, chunk_overlap: int = 150
+) -> RecursiveCharacterTextSplitter:
     """
-    Builds a splitter that splits the text by paragraph first, 
+    Builds a splitter that splits the text by paragraph first,
     then sentence, words and then raw characters -- falling back only as far as
     it needs to in order to hit chunk_size.
     """
 
     return RecursiveCharacterTextSplitter(
         separators=["\n\n", "\n", ". ", ", ", " ", ""],
-        chunk_size = chunk_size, 
-        chunk_overlap = chunk_overlap
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
     )
 
-def split_into_chunks(text: str, 
-                      chunk_size: int = 1000, 
-                      chunk_overlap: int = 150) -> list[str]:
+
+def split_into_chunks(text: str, chunk_size: int = 1000, chunk_overlap: int = 150) -> list[str]:
     """Splits the text into overlapping, boundary-aware chunks"""
     splitter = get_text_splitter(chunk_size, chunk_overlap)
     return splitter.split_text(text)
+
 
 def chunk_document(
     file_path: str,

@@ -91,11 +91,7 @@ with st.sidebar:
             headers=HEADERS,
             timeout=5,
         )
-        threads = (
-            sessions_res.json().get("sessions", [])
-            if sessions_res.status_code == 200
-            else []
-        )
+        threads = sessions_res.json().get("sessions", []) if sessions_res.status_code == 200 else []
     except requests.RequestException:
         threads = []
 

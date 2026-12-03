@@ -12,17 +12,21 @@ OPERATORS = {
     ast.Mod: operator.mod,
     ast.Pow: operator.pow,
     ast.USub: operator.neg,
-    ast.UAdd: operator.pos
+    ast.UAdd: operator.pos,
 }
 
 MAX_EXPR_LEN = 200
 MAX_EXPONENT = 1000
 
+
 def _eval_node(node: ast.AST) -> float | int:
     if isinstance(node, ast.Expression):
         return _eval_node(node.body)
-    if (isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and
-    not isinstance(node.value, bool)):
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
         return node.value
     if isinstance(node, ast.UnaryOp) and type(node.op) in OPERATORS:
         return OPERATORS[type(node.op)](_eval_node(node.operand))
@@ -33,6 +37,7 @@ def _eval_node(node: ast.AST) -> float | int:
             raise ValueError(f"Exponent cannot exceed {MAX_EXPONENT}")
         return OPERATORS[type(node.op)](left, right)
     raise ValueError(f"Unsupported syntax: {type(node).__name__}")
+
 
 @tool
 def calculate(expression: str) -> str:
@@ -48,7 +53,7 @@ def calculate(expression: str) -> str:
         return f"Expression length exceeds {MAX_EXPR_LEN} characters"
     try:
         tree = ast.parse(expression.strip(), mode="eval")
-        return (str(_eval_node(tree)))
+        return str(_eval_node(tree))
     except ZeroDivisionError:
         return "Error: division by zero"
     except Exception as exc:

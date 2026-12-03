@@ -29,6 +29,7 @@ router = APIRouter(
     dependencies=[Depends(verify_api_key)],
 )
 
+
 @app.get("/health", status_code=status.HTTP_200_OK)
 def return_health():
     try:
@@ -38,14 +39,15 @@ def return_health():
         qdrant_status = "disconnected"
     return {"status": "healthy", "qdrant": qdrant_status}
 
-@router.post("/documents", 
-             response_model=DocumentResponse, 
-             status_code=status.HTTP_201_CREATED)
+
+@router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 def documents(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                            detail="Only PDF files are supported.")
-    
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Only PDF files are supported.",
+        )
+
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
@@ -56,27 +58,33 @@ def documents(file: UploadFile = File(...)):
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
 
-@router.post("/sessions/{session_id}/messages",
-             response_model=MessageResponse, 
-             status_code=status.HTTP_201_CREATED)
-def create_message(session_id: str, 
-                         body: MessageCreateRequest):
+
+@router.post(
+    "/sessions/{session_id}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_message(session_id: str, body: MessageCreateRequest):
     return create_session_message(query=body.query, session_id=session_id)
 
-@router.get("/sessions/{session_id}/messages",
-            response_model=HistoryResponse,
-            status_code=status.HTTP_200_OK)
-def read_session_history(session_id: str,
-                      limit: int = Query(default=20, ge=1, le=100)):
+
+@router.get(
+    "/sessions/{session_id}/messages",
+    response_model=HistoryResponse,
+    status_code=status.HTTP_200_OK,
+)
+def read_session_history(session_id: str, limit: int = Query(default=20, ge=1, le=100)):
     return history_messages(session_id=session_id, limit=limit)
 
-@router.delete("/sessions/{session_id}/messages", 
-            status_code=status.HTTP_200_OK)
+
+@router.delete("/sessions/{session_id}/messages", status_code=status.HTTP_200_OK)
 def remove_session_history(session_id: str):
     return clear_session_messages(session_id=session_id)
+
 
 @router.get("/sessions", status_code=status.HTTP_200_OK)
 def list_all_sessions():
     return {"sessions": get_all_sessions()}
+
 
 app.include_router(router=router)

@@ -1,6 +1,6 @@
 """
 Structured logging setup for the agentic RAG application.
-Usage: 
+Usage:
     from utils.log import get_logger
 
     logger = get_logger(__name__)
@@ -19,6 +19,7 @@ class InterceptHandler(logging.Handler):
     Routes stdlib logging records (e.g. from FastAPI, uvicorn, LangChain)
     into loguru so everything end up in one consistent format/sink.
     """
+
     def emit(self, record: logging.LogRecord) -> None:
         try:
             level = _loguru_logger.level(record.levelname).name
@@ -30,9 +31,8 @@ class InterceptHandler(logging.Handler):
             frame = frame.f_back
             depth += 1
 
-        _loguru_logger.opt(depth=depth, exception=record.exc_info).log(
-            level, record.getMessage()
-        )
+        _loguru_logger.opt(depth=depth, exception=record.exc_info).log(level, record.getMessage())
+
 
 def configure_logging(log_dir: str = "logs", level: str = "INFO") -> None:
     """
@@ -43,35 +43,34 @@ def configure_logging(log_dir: str = "logs", level: str = "INFO") -> None:
     _loguru_logger.remove()
 
     _loguru_logger.add(
-        sys.stderr, 
-        level=level, 
+        sys.stderr,
+        level=level,
         format=(
             "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
             "<level>{level: <8}</level> | "
             "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
             "<level>{message}</level>"
         ),
-        colorize=True, 
+        colorize=True,
         backtrace=False,
-        diagnose=False
-        )
+        diagnose=False,
+    )
 
     _loguru_logger.add(
-        f"{log_dir}/app.jsonl", 
-        level=level, 
-        serialize=True, 
-        rotation = "10 MB",
-        retention = "14 days", 
-        compression = "zip",
-        backtrace = False, 
-        diagnose = False
+        f"{log_dir}/app.jsonl",
+        level=level,
+        serialize=True,
+        rotation="10 MB",
+        retention="14 days",
+        compression="zip",
+        backtrace=False,
+        diagnose=False,
     )
 
-    logging.basicConfig(
-        handlers=[InterceptHandler()], level=0, force=True
-    )
+    logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
     for noisy_logger in ("uvicorn", "uvicorn.error", "uvicorn.access", "httpx"):
         logging.getLogger(noisy_logger).handlers = [InterceptHandler()]
+
 
 def get_logger(name: str):
     """

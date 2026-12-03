@@ -11,14 +11,16 @@ def retrieve(query: str, client: QdrantClient | None = None) -> list[dict]:
     if not candidates:
         return []
     reranker = get_reranker()
-    ranked = rerank(model=reranker, query=query, chunks=candidates,
-                    top_k=settings.reranker_top_k)
+    ranked = rerank(model=reranker, query=query, chunks=candidates, top_k=settings.reranker_top_k)
     return ranked
+
 
 def format_context(chunks: list[dict]) -> str:
     if not chunks:
         return ""
-    headers = [(f"[Source: {chunk["source"]}, Page: {chunk["page"]}]\n"
-               f"Text: {chunk["text"]}") for chunk in chunks]
+    headers = [
+        (f"[Source: {chunk['source']}, Page: {chunk['page']}]\nText: {chunk['text']}")
+        for chunk in chunks
+    ]
     context = "\n\n---\n\n".join(headers)
     return context

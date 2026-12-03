@@ -18,6 +18,7 @@ def route_after_classify(state: AgentState) -> str:
     else:
         return "agent"
 
+
 @lru_cache(maxsize=1)
 def get_graph():
     builder = StateGraph(AgentState)
@@ -28,15 +29,16 @@ def get_graph():
 
     builder.add_edge(START, "classify")
 
-    builder.add_conditional_edges( 
+    builder.add_conditional_edges(
         "classify", route_after_classify, {"retrieve": "retrieve", "agent": "agent"}
     )
 
     builder.add_edge("retrieve", "agent")
     builder.add_conditional_edges("agent", tools_condition)
     builder.add_edge("tools", "agent")
-    
+
     return builder.compile()
+
 
 def _extract_text(content: str | list) -> str:
     if isinstance(content, str):
@@ -49,6 +51,7 @@ def _extract_text(content: str | list) -> str:
         ).strip()
     return str(content)
 
+
 def run_agent(query: str, session_id: str) -> dict:
     history = get_history(session_id=session_id)
     messages = []
@@ -59,12 +62,7 @@ def run_agent(query: str, session_id: str) -> dict:
             messages.append(AIMessage(content=item["content"]))
     messages.append(HumanMessage(content=query))
     result = get_graph().invoke(
-        {
-            "messages": messages,
-            "session_id": session_id,
-            "intent": "",
-            "retrieved_chunks": []
-        }
+        {"messages": messages, "session_id": session_id, "intent": "", "retrieved_chunks": []}
     )
 
     answer = _extract_text(result["messages"][-1].content)
@@ -72,7 +70,7 @@ def run_agent(query: str, session_id: str) -> dict:
     save_turn(session_id=session_id, user_text=query, assistant_text=answer)
 
     return {
-    "answer": answer,                             
-    "sources": result.get("retrieved_chunks", []),
-    "intent": result.get("intent", "direct")
+        "answer": answer,
+        "sources": result.get("retrieved_chunks", []),
+        "intent": result.get("intent", "direct"),
     }

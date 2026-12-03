@@ -10,9 +10,11 @@ def get_notion_client(notion_api: str | None = None) -> Client:
         raise ValueError("Notion API is not set")
     return Client(auth=api_key)
 
+
 def _split_content(content: str) -> list[str]:
-    content_splits = [content[i:i+1900] for i in range(0, len(content), 1900)]
+    content_splits = [content[i : i + 1900] for i in range(0, len(content), 1900)]
     return content_splits
+
 
 @tool
 def save_to_notion(title: str, content: str) -> str:
@@ -24,34 +26,29 @@ def save_to_notion(title: str, content: str) -> str:
     """
     if not settings.notion_api_key or not settings.notion_page_id:
         return "either Notion API  or page id is not set"
-    try: 
+    try:
         notion = get_notion_client(settings.notion_api_key)
         chunks = _split_content(content)
         children = [
-            {"object": "block", 
-             "type": "paragraph", 
-             "paragraph": {
-                 "rich_text": [{"type": "text", "text": {"content": chunk}}]
-                 }
+            {
+                "object": "block",
+                "type": "paragraph",
+                "paragraph": {"rich_text": [{"type": "text", "text": {"content": chunk}}]},
             }
             for chunk in chunks
         ]
         response = notion.pages.create(
             parent={"page_id": settings.notion_page_id},
-            properties = {"title": {"title": [{"text": {"content": title}}]}},
-            children=children[:100]
+            properties={"title": {"title": [{"text": {"content": title}}]}},
+            children=children[:100],
         )
 
         page_id = response["id"]
         for i in range(100, len(children), 100):
-            notion.blocks.children.append(
-                block_id=page_id,
-                children=children[i:i+100]
-            )
+            notion.blocks.children.append(block_id=page_id, children=children[i : i + 100])
         page_url = response.get("url", "")
 
         return f"Successfully saved to Notion: {page_url}"
-    
+
     except Exception as exc:
         return f"Error saving to Notion: {exc}"
-    
