@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     web_search_api_key: str | None = Field(default=None)
 
     database_url: str = Field(default="./data/memory.db")
+    api_key: str = Field(default="dev-secret-key")
 
 
 @lru_cache

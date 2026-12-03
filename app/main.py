@@ -3,10 +3,11 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import DocumentResponse, HistoryResponse, MessageCreateRequest, MessageResponse
+from app.security import verify_api_key
 from app.services import (
     clear_session_messages,
     create_session_message,
@@ -23,7 +24,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(
+    prefix="/api/v1",
+    dependencies=[Depends(verify_api_key)],
+)
 
 @app.get("/health", status_code=status.HTTP_200_OK)
 def return_health():
