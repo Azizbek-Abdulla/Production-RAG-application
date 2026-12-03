@@ -1,9 +1,33 @@
 [dependency-groups]
 dev = [
     "ddgs>=9.16.1",
+    "docling>=2.156.0",
+    "duckduckgo-search>=8.1.1",
+    "fastapi>=0.165.0",
+    "flagembedding>=1.4.2",
     "httpx>=0.29.0",
+    "langchain>=1.5.2",
+    "langchain-community>=0.4.2",
+    "langchain-openai>=1.8.5",
+    "langgraph>=1.2.25",
+    "loguru>=0.8.0",
+    "notion-client>=3.1.0",
+    "openai>=3.63.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "pypdf>=7.2.0",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "python-dotenv>=1.2.4",
+    "qdrant-client>=1.20.0",
+    "rank-bm25>=0.2.2",
+    "requests>=2.34.2",
     "ruff>=0.17.6",
+    "sentence-transformers>=6.3.0",
+    "streamlit>=1.68.0",
+    "tenacity>=9.2.1",
+    "trafilatura>=2.4.0",
+    "uvicorn[standard]>=0.55.0",
 ]
 [tool.pytest.ini_options]
 pythonpath = ["."]
