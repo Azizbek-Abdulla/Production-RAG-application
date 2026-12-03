@@ -1,0 +1,53 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: rag_qdrant
+    restrart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      -rag_net    
+
+  api:
+    build: .
+    container_name: rag_api
+    restart: unless-stopped
+    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - .env
+    environment:
+      - QDRANT_URL=http://qdrant:6363
+      - DATABASE_URL=/app/data/memory.db
+    volumes:
+      - sqlite_data:/app/data
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      - qdrant
+    networks:
+      - rag_net
+
+  ui:
+    build: .
+    container_name: rag_ui
+    restart: unless-stopped
+    command: uv run streamlit run ui/streamlit_app.py --server.port=8501 --server.address=0.0.0.0
+    env_file:
+      - .env
+    environment:
+      - API_BASE=http://api:8000/api/v1
+    ports:
+      - "127.0.0.1:8501:8501"
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - api
+    networks:
+      - rag_net
+
+volumes:
+  qdrant_data:
+  sqlite_data:
+  hf_cache:
+
+networks:
+  rag_net:
+    driver: bridge
