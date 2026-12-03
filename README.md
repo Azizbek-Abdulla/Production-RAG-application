@@ -1,3 +1,4 @@
+![CI](https://github.com)
 # 📚 Uzbek RAG Agent — Hybrid RAG + Tool-calling AI Agent
 
 Production-gilik (production-ready) AI yordamchi **O'zbek talabalari** uchun. Agent
