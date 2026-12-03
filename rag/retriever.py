@@ -1,10 +1,12 @@
-from rag.reranker import get_reranker, rerank
 from qdrant_client import QdrantClient
-from database.vector_store import search, get_qdrant_client
+
 from app.config import settings
+from database.vector_store import get_qdrant_client, search
+from rag.reranker import get_reranker, rerank
+
 
 def retrieve(query: str, client: QdrantClient | None = None) -> list[dict]:
-    client = client or get_qdrant_client
+    client = client or get_qdrant_client()
     candidates = search(client=client, user_query_raw=query, top_k=20)
     if not candidates:
         return []

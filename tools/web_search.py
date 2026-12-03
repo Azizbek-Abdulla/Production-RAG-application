@@ -3,9 +3,10 @@ This module is used where is no information at all or information is not enough
 to answer user questions. It is also used to find real-time info, events and facts.
 """
 
+import trafilatura
 from ddgs import DDGS
 from langchain.tools import tool
-import trafilatura
+
 
 def extract_full_text(url: str, max_chars: int = 1500) -> str:
     if not url:
@@ -21,7 +22,8 @@ def extract_full_text(url: str, max_chars: int = 1500) -> str:
 
 @tool
 def search_on_web(query: str) -> str:
-    """Search the web for real-time events, current facts, or information not found in uploaded documents.
+    """Search the web for real-time events, current facts, 
+        or information not found in uploaded documents.
 
     Args:
         query: The search query string.

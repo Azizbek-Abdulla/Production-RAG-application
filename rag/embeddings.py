@@ -9,10 +9,10 @@ Usage:
 """
 
 from FlagEmbedding import BGEM3FlagModel
+from qdrant_client.http import models as qmodels
 
 from app.config import settings
 from utils.log import get_logger
-from qdrant_client.http import models as qmodels
 
 logger = get_logger(__name__)
 
@@ -53,15 +53,15 @@ def embed_texts(embedder: BGEM3FlagModel, texts: list[str]) -> tuple[list[list[f
         max_length=8192, 
         return_dense=True, 
         return_sparse=True, 
-        return_colbert_vects=False
+        return_colbert_vecs=False
     )
 
-    dense_vectors = output["dense_vectors"].tolist()
+    dense_vectors = output["dense_vecs"].tolist()
     sparse_vectors_raw = output["lexical_weights"]
 
     sparse_vectors = [qmodels.SparseVector(
         indices=[int(k) for k in item.keys()],
-        values=[float(v) for v in item.valeus()]
+        values=[float(v) for v in item.values()]
     ) for item in sparse_vectors_raw]
 
     logger.info("Embedding complete", num_vectors=len(dense_vectors))
@@ -72,5 +72,5 @@ def embed_query(embedder: BGEM3FlagModel, query: str) -> tuple[list[float], qmod
     """
     Embeds single query string
     """
-    dense_vecs, sparse_vecs = embed_texts(embedder=embedder, texts=query)
+    dense_vecs, sparse_vecs = embed_texts(embedder=embedder, texts=[query])
     return dense_vecs[0], sparse_vecs[0]

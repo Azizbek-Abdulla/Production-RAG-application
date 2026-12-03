@@ -1,7 +1,9 @@
-from agent.state import AgentState
-from agent.llm import get_llm, get_base_llm
 from langchain_core.messages import HumanMessage, SystemMessage
-from rag.retriever import retrieve, format_context
+
+from agent.llm import get_base_llm, get_llm
+from agent.state import AgentState
+from rag.retriever import format_context, retrieve
+
 
 def classify_node(state: AgentState) -> dict:
     last_message = state["messages"][-1].content

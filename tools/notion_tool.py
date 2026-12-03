@@ -1,6 +1,8 @@
-from notion_client import Client
 from langchain.tools import tool
+from notion_client import Client
+
 from app.config import settings
+
 
 def get_notion_client(notion_api: str | None = None) -> Client:
     api_key = notion_api or settings.notion_api_key

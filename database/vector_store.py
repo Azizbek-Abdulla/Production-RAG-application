@@ -7,16 +7,20 @@ Usage:
     ensure_collection(client)
     upsert_chunks(client, chunks, embeddings)
 """
-from qdrant_client import QdrantClient
-from rag.embeddings import get_embedder, embed_query
-from qdrant_client.http import models as qmodels
-from app.config import settings
-from utils.log import get_logger
 import uuid
+from functools import lru_cache
+
+from qdrant_client import QdrantClient
+from qdrant_client.http import models as qmodels
+
+from app.config import settings
+from rag.embeddings import embed_query, get_embedder
+from utils.log import get_logger
 
 logger = get_logger(__name__)
 
 embedder = get_embedder()
+@lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
     """
     Creates a Qdrant client from settings. Call this once and reuse this client 
@@ -69,7 +73,8 @@ def upsert_chunks(
     chunks: list of Chunk objects from rag/chunker.py
     embeddings: list of vectors, same length and order as chunks.
     """
-    if len(chunks) != len(embeddings):
+    dense_vecs, sparse_vecs = embeddings
+    if len(chunks) != len(dense_vecs):
         logger.error(
             "Chunks/embedding size mismatch occured",
             num_chunks=len(chunks), 
@@ -78,15 +83,14 @@ def upsert_chunks(
 
         raise ValueError("chunks and embeddings must the same length")
 
-    ids = [str(uuid.uuid4) for _ in range(1, len(chunks)+1)]
-    dense_vecs, sparse_vecs = embeddings
+    ids = [str(uuid.uuid4()) for _ in range(1, len(chunks)+1)]
     if not chunks:
         return 
     payloads = [
         c if isinstance(c, dict) else {
-            "text": c["text"],
-            "source": c["source"],
-            "page": c["page"],
+            "text": c.text,
+            "source": c.source,
+            "page": c.page,
             "chunk_id": getattr(c, "chunk_id", None)
         }
         for c in chunks
@@ -107,47 +111,36 @@ def upsert_chunks(
     logger.info(
         "Upserted chunks into Qdrant", 
         collection=settings.qdrant_collection, 
-        num_points=len(points)
+        num_points=len(chunks)
     )
 
 def search(
     client: QdrantClient, 
     user_query_raw: str,
     top_k: int = 20) -> list[dict]: 
-    """
-    Runs a dense vectors search and returns matches as plain dicts
-    (text, source, page, score) for every downstream use
-    """
+    """Runs hybrid (dense + sparse + RRF) search and returns plain dicts."""
     logger.info("Running vector search", top_k=top_k)
     os_query_dense, os_query_sparse = embed_query(embedder=embedder, query=user_query_raw)
     results = client.query_points(
         collection_name=settings.qdrant_collection,
-        query_vector=qmodels.Prefetch(
-            prefetch=[
-                qmodels.Prefetch(
-                    query=os_query_dense,
-                    using="dense",
-                    limit=20
-                ),
-                qmodels.Prefetch(
-                    query=os_query_sparse,
-                    using="sparse",
-                    limit=20
-                )
+        prefetch=[
+                qmodels.Prefetch(query=os_query_dense, using="dense", limit=20),
+                qmodels.Prefetch(query=os_query_sparse, using="sparse", limit=20)
             ],
-            query = qmodels.FusionQuery(fusion=qmodels.Fusion.RRF),
-                           limit=10,
-                           with_payload=True
-                           ))
+        query = qmodels.FusionQuery(fusion=qmodels.Fusion.RRF),
+        limit=10,
+        with_payload=True
+    )
 
     matches = [
         {
-            "text": r.payload["text"],
-            "source": r.payload["source"],
-            "page": r.payload["page"],
+            "text": r.payload.get("text", ""),
+            "source": r.payload.get("source", "unknown"),
+            "page": r.payload.get("page"),
             "score": r.score
         }
         for r in results.points
+        if r.payload
     ]
 
     logger.info("Search complete", num_matches=len(matches))

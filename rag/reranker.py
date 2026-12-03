@@ -9,8 +9,10 @@ Usage:
     chunks_for_context = rerank(reranker_model, "Kitob qachon yozilgan?", chunks, top_k=7)
 """
 
-from FlagEmbedding import FlagReranker
 from functools import lru_cache
+
+from FlagEmbedding import FlagReranker
+
 from app.config import settings
 from utils.log import get_logger
 
@@ -34,7 +36,7 @@ def rerank(model: FlagReranker,
     if isinstance(scores, float):
         scores = [scores]
 
-    scored = sorted(zip(scores, chunks),
+    scored = sorted(zip(scores, chunks, strict=True),
                     key=lambda x: x[0], 
                     reverse=True)[:top_k]
 

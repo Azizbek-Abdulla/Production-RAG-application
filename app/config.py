@@ -1,4 +1,5 @@
 from functools import lru_cache
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,7 +15,8 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
 
     openai_api_key: str = Field(default=...)
-    llm_model: str = Field(default="gpt-4o-mini")
+    simple_llm: str = Field(default="gpt-4o-mini")
+    better_model: str = Field(default="gpt-4.1")
     llm_temperature: float = Field(default=0.0)
 
     qdrant_url: str = Field(default="http://localhost:6333")

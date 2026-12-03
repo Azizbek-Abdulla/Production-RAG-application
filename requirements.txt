@@ -27,8 +27,10 @@ pydantic-settings          # for tests/config.py style env management
 streamlit
 
 # --- Tools ---
-requests                   # web_search.py, notion_tool.py HTTP calls
+requests
+duckduckgo_search           # web_search.py, notion_tool.py HTTP calls
 notion-client               # notion_tool.py
+trafilatura
 
 # --- Utilities ---
 python-dotenv
