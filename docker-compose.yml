@@ -1,13 +1,4 @@
 services:
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: rag_qdrant
-    restrart: unless-stopped
-    volumes:
-      - qdrant_data:/qdrant/storage
-    networks:
-      -rag_net    
-
   api:
     build: .
     container_name: rag_api
@@ -16,13 +7,10 @@ services:
     env_file:
       - .env
     environment:
-      - QDRANT_URL=http://qdrant:6363
       - DATABASE_URL=/app/data/memory.db
     volumes:
       - sqlite_data:/app/data
       - hf_cache:/root/.cache/huggingface
-    depends_on:
-      - qdrant
     networks:
       - rag_net
 
@@ -44,7 +32,6 @@ services:
       - rag_net
 
 volumes:
-  qdrant_data:
   sqlite_data:
   hf_cache:
 
