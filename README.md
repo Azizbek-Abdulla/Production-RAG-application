@@ -1,4 +1,4 @@
-![CI](https://github.com)
+[![CI](https://github.com/Azizbek-Abdulla/Production-RAG-application/actions/workflows/ci.yml/badge.svg)](https://github.com/Azizbek-Abdulla/Production-RAG-application/actions/workflows/ci.yml)
 # 📚 Uzbek RAG Agent — Hybrid RAG + Tool-calling AI Agent
 
 Production-gilik (production-ready) AI yordamchi **O'zbek talabalari** uchun. Agent
