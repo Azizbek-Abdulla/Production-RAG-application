@@ -8,6 +8,8 @@ services:
       - .env
     environment:
       - DATABASE_URL=/app/data/memory.db
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - sqlite_data:/app/data
       - hf_cache:/root/.cache/huggingface
@@ -25,7 +27,6 @@ services:
       - API_BASE=http://api:8000/api/v1
     ports:
       - "127.0.0.1:8501:8501"
-      - "127.0.0.1:8000:8000"
     depends_on:
       - api
     networks:
