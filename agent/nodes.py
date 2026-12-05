@@ -72,12 +72,13 @@ def retrieve_node(state: AgentState) -> dict:
                     content=(
                         "Oldingi suhbat tarixiga tayangan holda oxirgi savoldagi olmoshlarni "
                         "(masalan, 'bu meva', 'u') aniq nom bilan almashtirib mustaqil qidiruv "
-                        "savolini yozing. Savolga javob bermang, faqat qayta yozilgan savolni qaytaring."
+                        "savolini yozing. Savolga javob bermang, faqat qayta yozilgan savolni "
+                        "qaytaring."
                     )
                 ),
                 HumanMessage(
                     content=f"Suhbat tarixi:\n{history}\n\nOxirgi savol: {last_message}"
-                ),
+                    ),
             ]
         )
         candidate = str(rewritten.content).strip()
@@ -98,7 +99,8 @@ def agent_node(state: AgentState) -> dict:
                 "messages": [
                     AIMessage(
                         content="Yuklangan hujjatda bu savolga oid ma'lumot topilmadi. "
-                        "Iltimos, hujjat to'g'ri indekslanganini tekshiring yoki savolni aniqlashtiring."
+                        "Iltimos, hujjat to'g'ri indekslanganini tekshiring yoki savolni " \
+                        "aniqlashtiring."
                     )
                 ]
             }
@@ -107,20 +109,21 @@ def agent_node(state: AgentState) -> dict:
         system_prompt = (
             "Sen hujjatga asoslangan (RAG) AI yordamchisan.\n"
             "QOIDALAR:\n"
-            "1. Quyida berilgan <context> bo'laklari ingliz, rus yoki o'zbek tilida bo'lishi mumkin. "
-            "Ularni diqqat bilan o'qi va foydalanuvchi savol bergan tilda (masalan, o'zbek tilida) "
-            "to'liq, aniq tarjima qilib tushuntirib ber.\n"
+            "1. Quyida berilgan <context> bo'laklari ingliz, rus yoki o'zbek tilida bo'lishi "
+            "mumkin. Ularni diqqat bilan o'qi va foydalanuvchi savol bergan tilda "
+            "(masalan, o'zbek tilida) to'liq, aniq tarjima qilib tushuntirib ber.\n"
             "2. Javobni FAQAT <context> ichidagi faktlar va qadamlarga asosla. "
-            "O'z xotirangdan qo'shimcha qadamlar yoki tashqi saytlar (masalan, The Spruce, RHS) qo'shma.\n"
-            "3. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
+            "O'z xotirangdan qo'shimcha qadamlar yoki tashqi saytlar (masalan, The Spruce, RHS) "
+            "qo'shma. 3. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
             "'Yuklangan hujjatda bu haqida ma'lumot topilmadi' deb javob ber.\n"
-            "4. Javob oxirida faqat <context> ichidagi fayl nomi va sahifa raqamini (masalan, VH021.pdf, 2-sahifa) keltir.\n\n"
-            f"<context>\n{context}\n</context>"
+            "4. Javob oxirida faqat <context> ichidagi fayl nomi va sahifa raqamini "
+            f"(masalan, VH021.pdf, 2-sahifa) keltir.\n\n <context>\n{context}\n</context>"
         )
     else:
         system_prompt = (
             "Sen foydali AI yordamchisan. Agar kerak bo'lsa, kalkulyator, veb-qidiruv "
-            "yoki Notion'ga saqlash vositalaridan foydalan. Hech qonun-qoidasiz soxta manba to'qima."
+            "yoki Notion'ga saqlash vositalaridan foydalan. Hech qonun-qoidasiz soxta manba "
+            "to'qima."
         )
 
     message = [SystemMessage(content=system_prompt)] + state["messages"]
