@@ -1,16 +1,17 @@
 """Run RAG pipeline configurations over eval/dataset.jsonl and save results."""
 
 from __future__ import annotations
-import os
-from dotenv import load_dotenv
 
 import argparse
 import json
+import os
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from dotenv import load_dotenv
 
 from agent.graph import run_agent
 from app.config import settings
@@ -50,9 +51,9 @@ def apply_run_config(
     reranker_provider: str | None,
 ) -> None:
     if hybrid_enabled is not None and hasattr(settings, "hybrid_enabled"):
-        setattr(settings, "hybrid_enabled", hybrid_enabled)
+        settings.hybrid_enabled = hybrid_enabled
     if reranker_provider is not None and hasattr(settings, "reranker_provider"):
-        setattr(settings, "reranker_provider", reranker_provider)
+        settings.reranker_provider = reranker_provider
     reset_provider_caches()
 
 
@@ -114,7 +115,7 @@ def run_benchmark(
 
     payload = {
         "run_name": run_name,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "dataset": str(dataset_path),
         "config": {
             "hybrid_enabled": getattr(settings, "hybrid_enabled", hybrid_enabled),

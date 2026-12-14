@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +85,7 @@ def score_benchmark_file(
     report = {
         "run_name": run_name,
         "source_benchmark": str(input_path),
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "judge": {
             "llm_model": judge_model,
             "embedding_model": embedding_model,
