@@ -1,7 +1,14 @@
+import re
 from pathlib import Path
 
 from agent.graph import run_agent
-from app.schemas import DocumentResponse, HistoryResponse, MessageResponse, SourceItem
+from app.schemas import (
+    CandidateItem,
+    DocumentResponse,
+    HistoryResponse,
+    MessageResponse,
+    SourceItem,
+)
 from database.memory import clear_history, get_history, list_sessions
 from database.vector_store import ensure_collection, get_qdrant_client, upsert_chunks
 from rag.chunker import chunk_document
@@ -11,6 +18,11 @@ from rag.embeddings import embed_texts, get_embedder
 def create_session_message(query: str, session_id: str) -> MessageResponse:
     """Runs the LangGraph agent for a session and formats the response."""
     result = run_agent(query=query, session_id=session_id)
+    answer = result["answer"]
+
+    # Find all 1-based [C1], [C2] citations actually referenced by the LLM
+    cited_indices = {int(m) for m in re.findall(r"\[C(\d+)\]", answer)}
+
     sources = [
         SourceItem(
             source=Path(src.get("source", "unknown")).name,
@@ -21,10 +33,24 @@ def create_session_message(query: str, session_id: str) -> MessageResponse:
         for src in result.get("sources", [])
     ]
 
+    candidates = [
+        CandidateItem(
+            source=Path(cand.get("source", "unknown")).name,
+            page=cand.get("page"),
+            rrf_score=cand.get("rrf_score"),
+            rerank_score=cand.get("rerank_score"),
+            passed_rerank=bool(cand.get("passed_rerank", False)),
+            used_in_answer=(idx in cited_indices),
+            text=cand.get("text", ""),
+        )
+        for idx, cand in enumerate(result.get("candidates", []), start=1)
+    ]
+
     return MessageResponse(
         session_id=session_id,
-        answer=result["answer"],
+        answer=answer,
         sources=sources,
+        candidates=candidates,
         intent=result.get("intent", "direct"),
     )
 

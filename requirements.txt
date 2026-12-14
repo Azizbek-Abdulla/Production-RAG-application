@@ -9,13 +9,10 @@ openai
 qdrant-client
 
 # --- Document parsing / chunking ---
-docling
 pypdf                      # fallback/simple PDF handling if needed
 
 # --- Embeddings & reranking ---
 sentence-transformers      # multilingual embeddings + cross-encoder reranker
-FlagEmbedding              # optional: BGE-M3 multilingual embeddings (strong for Uzbek/Russian/English)
-rank_bm25                  # sparse retrieval for hybrid search
 
 # --- Backend API ---
 fastapi
@@ -43,3 +40,7 @@ pytest-asyncio
 
 # --- Code quality ---
 ruff
+
+# --- Observability and evalution ---
+langfuse
+ragas

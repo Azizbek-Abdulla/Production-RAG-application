@@ -8,9 +8,9 @@ Usage:
     upsert_chunks(client, chunks, embeddings)
 """
 
-from pathlib import Path
 import uuid
 from functools import lru_cache
+from pathlib import Path
 
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
@@ -20,6 +20,7 @@ from rag.embeddings import embed_query, get_embedder
 from utils.log import get_logger
 
 logger = get_logger(__name__)
+
 
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
@@ -82,7 +83,9 @@ def upsert_chunks(
             "text": c["text"] if isinstance(c, dict) else c.text,
             "source": Path(c["source"] if isinstance(c, dict) else c.source).name,
             "page": c["page"] if isinstance(c, dict) else c.page,
-            "chunk_id": (c.get("chunk_id") if isinstance(c, dict) else getattr(c, "chunk_id", None)),
+            "chunk_id": (
+                c.get("chunk_id") if isinstance(c, dict) else getattr(c, "chunk_id", None)
+            ),
         }
         for c in chunks
     ]
@@ -107,6 +110,7 @@ def upsert_chunks(
     logger.info(
         "Upserted chunks into Qdrant", collection=settings.qdrant_collection, num_points=len(chunks)
     )
+
 
 def _format_matches(points: list[qmodels.ScoredPoint]) -> list[dict]:
     return [

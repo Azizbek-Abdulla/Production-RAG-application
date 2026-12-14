@@ -12,6 +12,16 @@ class SourceItem(BaseModel):
     text: str
 
 
+class CandidateItem(BaseModel):
+    source: str
+    page: int | None = None
+    rrf_score: float | None = None
+    rerank_score: float | None = None
+    passed_rerank: bool = False
+    used_in_answer: bool = False
+    text: str
+
+
 class MessageResponse(BaseModel):
     session_id: str
     answer: str

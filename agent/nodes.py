@@ -2,23 +2,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from agent.llm import get_base_llm, get_llm
 from agent.state import AgentState
-from rag.retriever import format_context, retrieve
-
-PRONOUN_HINTS = (
-    "bu ",
-    "shu ",
-    "o'sha",
-    "uning",
-    "ular",
-    "u haqida",
-    "batafsil",
-    "yana",
-    "it ",
-    "this ",
-    "that ",
-    "they ",
-    "more about",
-)
+from rag.retriever import format_context, rerank_candidates, retrieve_candidates
 
 
 def _format_recent_history(messages: list, limit: int = 4) -> str:
@@ -55,38 +39,52 @@ def classify_node(state: AgentState) -> dict:
     return {"intent": intent}
 
 
+def _expand_queries(last_message: str, history: str) -> list[str]:
+    """Resolves pronouns and generates 3 focused English queries for hybrid retrieval."""
+    model = get_base_llm()
+    resp = model.invoke(
+        [
+            SystemMessage(
+                content=(
+                    "You are a search query optimizer for a cross-lingual (Uzbek/Russian/English) RAG system.\n"
+                    "Given the conversation history and the user's latest question:\n"
+                    "1. Resolve any pronouns ('bu', 'ular', 'it', 'that') using the history.\n"
+                    "2. Output exactly 3 concise, keyword-rich search queries in ENGLISH.\n"
+                    "   - Line 1 must be the clearest direct English translation of the user's question (used for cross-encoder reranking).\n"
+                    "   - Lines 2 and 3 must add specific historical/domain entities, battles, or synonyms likely found in English textbooks.\n"
+                    "Return ONLY one English query per line, no numbering, no bullets, no extra languages."
+                )
+            ),
+            HumanMessage(content=f"History:\n{history}\n\nLatest question: {last_message}"),
+        ]
+    )
+    queries = [line.strip() for line in str(resp.content).splitlines() if line.strip()]
+    return queries[:3] if queries else [last_message]
+
+
 def retrieve_node(state: AgentState) -> dict:
     last_message = str(state["messages"][-1].content)
-    search_query = last_message
+    history = (
+        _format_recent_history(state["messages"][:-1], limit=4)
+        if len(state["messages"]) > 1
+        else ""
+    )
+    queries = _expand_queries(last_message=last_message, history=history)
 
-    needs_rewrite = len(state["messages"]) > 1 and any(
-        hint in last_message.lower() for hint in PRONOUN_HINTS
+    # 1. Fast hybrid vector search across all 3 English queries (no reranking yet)
+    candidates = retrieve_candidates(queries=queries, per_query_k=12, max_candidates=25)
+
+    # 2. Single-pass cross-encoder reranking against the primary English query
+    ranked, annotated_candidates = rerank_candidates(
+        rerank_query=queries[0],
+        candidates=candidates,
+        top_k=8,
     )
 
-    if needs_rewrite:
-        history = _format_recent_history(state["messages"][:-1], limit=4)
-        model = get_base_llm()
-        rewritten = model.invoke(
-            [
-                SystemMessage(
-                    content=(
-                        "Oldingi suhbat tarixiga tayangan holda oxirgi savoldagi olmoshlarni "
-                        "(masalan, 'bu meva', 'u') aniq nom bilan almashtirib mustaqil qidiruv "
-                        "savolini yozing. Savolga javob bermang, faqat qayta yozilgan savolni "
-                        "qaytaring."
-                    )
-                ),
-                HumanMessage(
-                    content=f"Suhbat tarixi:\n{history}\n\nOxirgi savol: {last_message}"
-                    ),
-            ]
-        )
-        candidate = str(rewritten.content).strip()
-        if candidate:
-            search_query = candidate
-
-    chunks = retrieve(query=search_query)
-    return {"retrieved_chunks": chunks}
+    return {
+        "retrieved_chunks": ranked,
+        "candidate_chunks": annotated_candidates,
+    }
 
 
 def agent_node(state: AgentState) -> dict:
@@ -99,7 +97,7 @@ def agent_node(state: AgentState) -> dict:
                 "messages": [
                     AIMessage(
                         content="Yuklangan hujjatda bu savolga oid ma'lumot topilmadi. "
-                        "Iltimos, hujjat to'g'ri indekslanganini tekshiring yoki savolni " \
+                        "Iltimos, hujjat to'g'ri indekslanganini tekshiring yoki savolni "
                         "aniqlashtiring."
                     )
                 ]
@@ -111,19 +109,18 @@ def agent_node(state: AgentState) -> dict:
             "QOIDALAR:\n"
             "1. Quyida berilgan <context> bo'laklari ingliz, rus yoki o'zbek tilida bo'lishi "
             "mumkin. Ularni diqqat bilan o'qi va foydalanuvchi savol bergan tilda "
-            "(masalan, o'zbek tilida) to'liq, aniq tarjima qilib tushuntirib ber.\n"
-            "2. Javobni FAQAT <context> ichidagi faktlar va qadamlarga asosla. "
-            "O'z xotirangdan qo'shimcha qadamlar yoki tashqi saytlar (masalan, The Spruce, RHS) "
-            "qo'shma. 3. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
+            "(masalan, o'zbek tilida) barcha tegishli faktlarni birlashtirib, to'liq va aniq tushuntirib ber.\n"
+            "2. Javobni FAQAT <context> ichidagi faktlarga asosla. Tashqi bilimlarni qo'shma.\n"
+            "3. Har bir fakt yoki gap oxirida tegishli manba belgisini aniq ko'rsat: masalan, [C1] yoki [C1, C3].\n"
+            "4. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
             "'Yuklangan hujjatda bu haqida ma'lumot topilmadi' deb javob ber.\n"
-            "4. Javob oxirida faqat <context> ichidagi fayl nomi va sahifa raqamini "
-            f"(masalan, VH021.pdf, 2-sahifa) keltir.\n\n <context>\n{context}\n</context>"
+            "5. Javob oxirida foydalanilgan fayl nomi va sahifa raqamlarini keltir "
+            f"(masalan, world_war.pdf, 142-sahifa).\n\n<context>\n{context}\n</context>"
         )
     else:
         system_prompt = (
             "Sen foydali AI yordamchisan. Agar kerak bo'lsa, kalkulyator, veb-qidiruv "
-            "yoki Notion'ga saqlash vositalaridan foydalan. Hech qonun-qoidasiz soxta manba "
-            "to'qima."
+            "yoki Notion'ga saqlash vositalaridan foydalan. Soxta manba to'qima."
         )
 
     message = [SystemMessage(content=system_prompt)] + state["messages"]

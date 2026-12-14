@@ -9,3 +9,4 @@ class AgentState(TypedDict):
     session_id: str
     intent: str
     retrieved_chunks: list[dict]
+    candidate_chunks: list[dict]

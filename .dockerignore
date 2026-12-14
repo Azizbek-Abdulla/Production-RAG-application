@@ -1,33 +1,35 @@
-.git
-.github
-.gitignore
-.dockerignore
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments & local package files
 .venv/
 venv/
-__pycache__/
-**/*.pyc
-**/.pytest_cache/
-uv.lock
-requirements-local.txt
+.uv/
+*.egg-info/
 
+# Environment & secrets (inject via env_file / environment in compose or EC2)
 .env
 .env.*
-data/*.db
-data/*.db-wal
-data/*.db-shm
-data/*.db-journal
-qdrant_data/
-qdrant_storage/
-eval/results/
+!.env.example
+
+# Local runtime state, logs & evaluation artifacts
+data/
 logs/
 *.log
-*.pdf
-*.gguf
-*.pt
-*.pth
-*.safetensors
+*.jsonl
+eval/results/
 
+# Tests & local scratch scripts
 tests/
-*.mp4
-*.mov
+running_rag.py
+.github/
+.git/
+
+# macOS & editor artifacts
 .DS_Store
+.idea/
+.vscode/

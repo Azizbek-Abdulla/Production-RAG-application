@@ -1,46 +1,37 @@
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-
+# Byte-compiled / cache files
 __pycache__/
 *.py[cod]
 *$py.class
-.venv/
-venv/
-env/
-.uv/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
-.coverage
-htmlcov/
 
-data/*.db
-data/*.db-wal
-data/*.db-shm
-data/*.db-journal
-!data/.gitkeep
-qdrant_data/
-qdrant_storage/
-data/raw/
-*.pdf
-*.bin
-*.safetensors
-*.gguf
-*.onnx
-*.pt
-*.pth
+# Virtual environments & uv/pip caches
+.venv/
+venv/
+ENV/
+.uv/
+*.egg-info/
+dist/
+build/
 
-eval/results/*
-!eval/results/.gitkeep
-*.jsonl
-!eval/golden_dataset.jsonl
-logs/
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite database & logs
+data/memory.db
+data/memory.db-shm
+data/memory.db-wal
+data/*.db*
 *.log
+*.jsonl
 
+# Benchmark / evaluation generated outputs (keep dataset.json & scripts)
+eval/results/
+
+# macOS & editor artifacts
 .DS_Store
-.vscode/
 .idea/
-*.swp
+.vscode/

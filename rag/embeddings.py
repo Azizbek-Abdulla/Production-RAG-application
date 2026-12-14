@@ -32,9 +32,7 @@ def get_embedder():
         return _embedding_cache
 
     backend = getattr(settings, "embedding_backend", "oss")
-    model_name = (
-        settings.oss_embedding_model if backend == "oss" else settings.api_embedding_model
-    )
+    model_name = settings.oss_embedding_model if backend == "oss" else settings.api_embedding_model
     logger.info("Loading embedding model", backend=backend, model=model_name)
 
     if backend == "oss":
@@ -46,9 +44,7 @@ def get_embedder():
     return _embedding_cache
 
 
-def embed_texts(
-    embedder, texts: list[str]
-) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
+def embed_texts(embedder, texts: list[str]) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
     """
     Embeds a batch of texts and returns dense vectors and sparse vectors.
     """

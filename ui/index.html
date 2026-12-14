@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Production RAG Agent — Retrieval Inspector</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden font-sans antialiased">
+
+  <!-- Left Sidebar: Sessions & PDF Ingestion -->
+  <aside class="w-80 bg-slate-900 border-r border-slate-800 flex flex-col justify-between p-4 shrink-0">
+    <div class="space-y-4 overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span id="health-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <h1 class="font-semibold text-sm tracking-wide uppercase text-slate-200">RAG Pipeline</h1>
+        </div>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">BGE-M3 + RRF</span>
+      </div>
+
+      <!-- API Config -->
+      <div class="space-y-2 bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400">API Base URL</label>
+        <input id="api-url" type="text" value="http://localhost:8000/api/v1"
+          class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 pt-1">X-API-Key</label>
+        <input id="api-key" type="password" value="dev-secret-key"
+          class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" />
+      </div>
+
+      <!-- Document Upload -->
+      <div class="space-y-2">
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400">Ingest Knowledge (PDF)</label>
+        <label id="dropzone" class="flex flex-col items-center justify-center border border-dashed border-slate-700 hover:border-indigo-500 rounded-lg p-4 cursor-pointer transition bg-slate-950/40">
+          <span class="text-xs text-slate-300 font-medium">Drop PDF or click to upload</span>
+          <span class="text-[11px] text-slate-500 mt-1">Hybrid Dense + Sparse Indexing</span>
+          <input id="pdf-input" type="file" accept=".pdf" class="hidden" />
+        </label>
+        <p id="upload-status" class="text-xs text-slate-400 min-h-[1rem]"></p>
+      </div>
+
+      <!-- Session Controls -->
+      <div class="space-y-2 pt-2 border-t border-slate-800">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400">Active Session</span>
+          <button id="new-session-btn" class="text-xs text-indigo-400 hover:text-indigo-300">+ New</button>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="session-id" type="text" readonly
+            class="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-400 font-mono" />
+          <button id="clear-btn" title="Clear History"
+            class="px-2.5 py-1.5 bg-slate-800 hover:bg-rose-950 hover:text-rose-300 text-slate-300 rounded text-xs transition">
+            Clear
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-[11px] text-slate-500 border-t border-slate-800 pt-3 flex justify-between">
+      <span>LangGraph + Qdrant</span>
+      <span id="qdrant-badge">Checking...</span>
+    </div>
+  </aside>
+
+  <!-- Center: Chat Stream -->
+  <main class="flex-1 flex flex-col min-w-0 bg-slate-950">
+    <header class="h-14 border-b border-slate-800 px-6 flex items-center justify-between shrink-0">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-100">Agentic Retrieval Workspace</h2>
+        <p class="text-xs text-slate-400">Click any assistant response to inspect Qdrant → Reranker → Citation funnel</p>
+      </div>
+      <span id="intent-pill" class="hidden text-xs px-2.5 py-1 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800"></span>
+    </header>
+
+    <div id="chat-box" class="flex-1 overflow-y-auto p-6 space-y-5">
+      <div class="max-w-2xl mx-auto text-center py-12 text-slate-500 text-sm">
+        Upload a PDF on the left and ask a question in English, Russian, or Uzbek.
+      </div>
+    </div>
+
+    <form id="chat-form" class="p-4 border-t border-slate-800 bg-slate-900/50">
+      <div class="max-w-4xl mx-auto flex gap-3">
+        <input id="query-input" type="text" required placeholder="Ask about your documents..."
+          class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+        <button id="send-btn" type="submit"
+          class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium text-sm px-5 py-2.5 rounded-lg transition">
+          Send
+        </button>
+      </div>
+    </form>
+  </main>
+
+  <!-- Right Panel: 3-Stage Retrieval Funnel Inspector -->
+  <section class="w-[420px] bg-slate-900 border-l border-slate-800 flex flex-col shrink-0">
+    <div class="p-4 border-b border-slate-800">
+      <h3 class="text-sm font-semibold text-slate-100">Retrieval Funnel Inspector</h3>
+      <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+        <div class="bg-slate-950 p-2 rounded border border-slate-800">
+          <div id="stat-retrieved" class="text-base font-bold text-slate-200">0</div>
+          <div class="text-[10px] uppercase text-slate-400">1. Retrieved</div>
+        </div>
+        <div class="bg-slate-950 p-2 rounded border border-amber-900/50">
+          <div id="stat-reranked" class="text-base font-bold text-amber-400">0</div>
+          <div class="text-[10px] uppercase text-slate-400">2. Passed Rerank</div>
+        </div>
+        <div class="bg-slate-950 p-2 rounded border border-emerald-900/50">
+          <div id="stat-used" class="text-base font-bold text-emerald-400">0</div>
+          <div class="text-[10px] uppercase text-slate-400">3. In Answer</div>
+        </div>
+      </div>
+
+      <!-- Filter Tabs -->
+      <div class="flex gap-1 mt-3 bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
+        <button data-filter="all" class="filter-tab flex-1 py-1 rounded bg-slate-800 text-white font-medium">All</button>
+        <button data-filter="reranked" class="filter-tab flex-1 py-1 rounded text-slate-400 hover:text-white">Passed Rerank</button>
+        <button data-filter="used" class="filter-tab flex-1 py-1 rounded text-slate-400 hover:text-white">Used in Answer</button>
+      </div>
+    </div>
+
+    <div id="inspector-list" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+      <p class="text-slate-500 text-center py-10">No retrieval trace selected yet.</p>
+    </div>
+  </section>
+
+  <script>
+    const state = {
+      sessionId: 'sess_' + Math.random().toString(36).slice(2, 10),
+      activeChunks: [],
+      filter: 'all',
+    };
+
+    const el = (id) => document.getElementById(id);
+    el('session-id').value = state.sessionId;
+
+    const headers = () => ({
+      'X-API-Key': el('api-key').value.trim(),
+    });
+
+    async function checkHealth() {
+      try {
+        const base = el('api-url').value.replace(/\/api\/v1\/?$/, '');
+        const res = await fetch(`${base}/health`);
+        const data = await res.json();
+        const ok = data.qdrant === 'connected';
+        el('health-dot').className = `w-2.5 h-2.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-500'}`;
+        el('qdrant-badge').textContent = `Qdrant: ${data.qdrant}`;
+      } catch {
+        el('health-dot').className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        el('qdrant-badge').textContent = 'API Offline';
+      }
+    }
+    checkHealth();
+
+    // PDF Upload
+    el('pdf-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      el('upload-status').textContent = `Indexing ${file.name}...`;
+      const form = new FormData();
+      form.append('file', file);
+      try {
+        const res = await fetch(`${el('api-url').value}/documents`, {
+          method: 'POST',
+          headers: headers(),
+          body: form,
+        });
+        const data = await res.json();
+        el('upload-status').textContent = res.ok ? `✓ ${data.message}` : `Error: ${data.detail}`;
+      } catch (err) {
+        el('upload-status').textContent = `Upload failed: ${err.message}`;
+      }
+    });
+
+    // Session Management
+    el('new-session-btn').addEventListener('click', () => {
+      state.sessionId = 'sess_' + Math.random().toString(36).slice(2, 10);
+      el('session-id').value = state.sessionId;
+      el('chat-box').innerHTML = '';
+      renderInspector([]);
+    });
+
+    el('clear-btn').addEventListener('click', async () => {
+      await fetch(`${el('api-url').value}/sessions/${state.sessionId}/messages`, {
+        method: 'DELETE',
+        headers: headers(),
+      });
+      el('chat-box').innerHTML = '';
+      renderInspector([]);
+    });
+
+    // Normalize sources + optional candidates into unified funnel items
+    function buildFunnel(data) {
+      if (Array.isArray(data.candidates) && data.candidates.length) {
+        return data.candidates;
+      }
+      const answerLower = (data.answer || '').toLowerCase();
+      return (data.sources || []).map((s) => {
+        const snippet = (s.text || '').slice(0, 40).toLowerCase();
+        const pageMentioned = s.page && answerLower.includes(String(s.page));
+        const textOverlap = snippet.length > 12 && answerLower.includes(snippet.slice(0, 18));
+        return {
+          source: s.source,
+          page: s.page,
+          rrf_score: s.rrf_score ?? null,
+          rerank_score: s.score,
+          passed_rerank: true,
+          used_in_answer: Boolean(s.used_in_answer || pageMentioned || textOverlap),
+          text: s.text,
+        };
+      });
+    }
+
+    function renderInspector(chunks) {
+      state.activeChunks = chunks;
+      const retrievedCount = chunks.length;
+      const rerankedCount = chunks.filter((c) => c.passed_rerank).length;
+      const usedCount = chunks.filter((c) => c.used_in_answer).length;
+
+      el('stat-retrieved').textContent = retrievedCount;
+      el('stat-reranked').textContent = rerankedCount;
+      el('stat-used').textContent = usedCount;
+
+      const filtered = chunks.filter((c) => {
+        if (state.filter === 'reranked') return c.passed_rerank;
+        if (state.filter === 'used') return c.used_in_answer;
+        return true;
+      });
+
+      const container = el('inspector-list');
+      if (!filtered.length) {
+        container.innerHTML = `<p class="text-slate-500 text-center py-10">No chunks match this filter stage.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((c, idx) => {
+        const badge = c.used_in_answer
+          ? `<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">Used in Answer</span>`
+          : c.passed_rerank
+          ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">Passed Reranker</span>`
+          : `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400">Filtered Out</span>`;
+
+        const borderClass = c.used_in_answer
+          ? 'border-emerald-800/80 bg-emerald-950/10'
+          : c.passed_rerank
+          ? 'border-amber-800/50 bg-slate-950'
+          : 'border-slate-800 bg-slate-950/50 opacity-75';
+
+        return `
+          <div class="p-3 rounded-lg border ${borderClass} space-y-2 fade-in">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[11px] text-slate-300 truncate">#${idx + 1} ${c.source} (p.${c.page ?? '?'})</span>
+              ${badge}
+            </div>
+            <div class="flex gap-3 text-[11px] text-slate-400 font-mono">
+              ${c.rrf_score != null ? `<span>RRF: ${Number(c.rrf_score).toFixed(4)}</span>` : ''}
+              ${c.rerank_score != null ? `<span>Rerank: ${Number(c.rerank_score).toFixed(4)}</span>` : ''}
+            </div>
+            <p class="text-slate-300 leading-relaxed whitespace-pre-wrap text-[11px] max-h-36 overflow-y-auto border-t border-slate-800/80 pt-2">${c.text}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.querySelectorAll('.filter-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-tab').forEach((b) => {
+          b.className = 'filter-tab flex-1 py-1 rounded text-slate-400 hover:text-white';
+        });
+        btn.className = 'filter-tab flex-1 py-1 rounded bg-slate-800 text-white font-medium';
+        state.filter = btn.dataset.filter;
+        renderInspector(state.activeChunks);
+      });
+    });
+
+    function appendMessage(role, text, funnel = null, intent = null) {
+      const box = el('chat-box');
+      if (box.querySelector('.text-center')) box.innerHTML = '';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} fade-in`;
+
+      const bubble = document.createElement('div');
+      bubble.className = role === 'user'
+        ? 'max-w-2xl bg-indigo-600 text-white rounded-2xl rounded-br-sm px-4 py-3 text-sm leading-relaxed'
+        : 'max-w-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 cursor-pointer text-slate-100 rounded-2xl rounded-bl-sm px-5 py-4 text-sm leading-relaxed space-y-2';
+
+      bubble.innerHTML = `<div class="whitespace-pre-wrap">${text}</div>`;
+
+      if (role === 'assistant' && funnel) {
+        const footer = document.createElement('div');
+        footer.className = 'pt-2 mt-2 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400';
+        footer.innerHTML = `
+          <span>Intent: <strong class="text-indigo-400">${intent}</strong></span>
+          <span>${funnel.filter((c) => c.passed_rerank).length} reranked chunks • Click to inspect</span>
+        `;
+        bubble.appendChild(footer);
+        bubble.addEventListener('click', () => renderInspector(funnel));
+      }
+
+      wrapper.appendChild(bubble);
+      box.appendChild(wrapper);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    el('chat-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = el('query-input');
+      const query = input.value.trim();
+      if (!query) return;
+
+      input.value = '';
+      el('send-btn').disabled = true;
+      appendMessage('user', query);
+
+      try {
+        const res = await fetch(`${el('api-url').value}/sessions/${state.sessionId}/messages`, {
+          method: 'POST',
+          headers: { ...headers(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Request failed');
+
+        el('intent-pill').textContent = `Intent: ${data.intent}`;
+        el('intent-pill').classList.remove('hidden');
+
+        const funnel = buildFunnel(data);
+        appendMessage('assistant', data.answer, funnel, data.intent);
+        renderInspector(funnel);
+      } catch (err) {
+        appendMessage('assistant', `Error: ${err.message}`);
+      } finally {
+        el('send-btn').disabled = false;
+        input.focus();
+      }
+    });
+  </script>
+</body>
+</html>

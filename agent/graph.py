@@ -1,11 +1,13 @@
 from functools import lru_cache
 
 from langchain_core.messages import AIMessage, HumanMessage
+from langfuse.langchain import CallbackHandler
 from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from agent.nodes import agent_node, classify_node, retrieve_node
 from agent.state import AgentState
+from app.config import settings
 from database.memory import get_history, save_turn
 from tools.calculator import calculate
 from tools.notion_tool import save_to_notion
@@ -15,8 +17,7 @@ from tools.web_search import search_on_web
 def route_after_classify(state: AgentState) -> str:
     if state.get("intent") == "rag":
         return "retrieve"
-    else:
-        return "agent"
+    return "agent"
 
 
 @lru_cache(maxsize=1)
@@ -55,22 +56,42 @@ def _extract_text(content: str | list) -> str:
 def run_agent(query: str, session_id: str) -> dict:
     history = get_history(session_id=session_id)
     messages = []
+    config: dict = {}
+
+    if settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY:
+        handler = CallbackHandler()
+        config = {
+            "callbacks": [handler],
+            "metadata": {
+                "langfuse_session_id": session_id,
+                "langfuse_tags": ["production-rag"],
+            },
+        }
+
     for item in history:
         if item["role"] == "user":
             messages.append(HumanMessage(content=item["content"]))
         else:
             messages.append(AIMessage(content=item["content"]))
     messages.append(HumanMessage(content=query))
+
     result = get_graph().invoke(
-        {"messages": messages, "session_id": session_id, "intent": "", "retrieved_chunks": []}
+        {
+            "messages": messages,
+            "session_id": session_id,
+            "intent": "",
+            "retrieved_chunks": [],
+            "candidate_chunks": [],
+        },
+        config=config,
     )
 
     answer = _extract_text(result["messages"][-1].content)
-
     save_turn(session_id=session_id, user_text=query, assistant_text=answer)
 
     return {
         "answer": answer,
         "sources": result.get("retrieved_chunks", []),
+        "candidates": result.get("candidate_chunks", []),
         "intent": result.get("intent", "direct"),
     }

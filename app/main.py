@@ -1,11 +1,15 @@
 import os
 import shutil
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from langfuse import get_client
 
+from app.config import settings
 from app.schemas import DocumentResponse, HistoryResponse, MessageCreateRequest, MessageResponse
 from app.security import verify_api_key
 from app.services import (
@@ -15,9 +19,18 @@ from app.services import (
     history_messages,
     ingest_document,
 )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    if settings.LANGFUSE_SECRET_KEY and settings.LANGFUSE_PUBLIC_KEY:
+        get_client().flush()
+
+
 from database.vector_store import get_qdrant_client
 
-app = FastAPI(title="Production RAG agent API", version="1.0.0")
+app = FastAPI(title="Production RAG agent API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -88,3 +101,4 @@ def list_all_sessions():
 
 
 app.include_router(router=router)
+app.mount("/ui", StaticFiles(directory="ui", html=True), name="ui")
