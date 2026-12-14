@@ -1,5 +1,6 @@
 [dependency-groups]
 dev = [
+    "cohere>=7.3.2",
     "ddgs>=9.16.1",
     "docling>=2.156.0",
     "duckduckgo-search>=8.1.1",

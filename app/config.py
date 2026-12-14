@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     oss_embedding_model: str = Field(default="BAAI/bge-m3")
     embedding_dim: int = Field(default=1024)
 
+    reranker_provider: str = Field(default="api") # api or oss
     api_reranker_model: str = Field(default="cohere/rerank-v3.5")
     oss_reranker_model: str = Field(default="BAAI/bge-reranker-v2-m3")
     reranker_top_k: int = Field(default=5)

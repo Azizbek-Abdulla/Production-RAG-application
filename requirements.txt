@@ -13,6 +13,7 @@ pypdf                      # fallback/simple PDF handling if needed
 
 # --- Embeddings & reranking ---
 sentence-transformers      # multilingual embeddings + cross-encoder reranker
+cohere
 
 # --- Backend API ---
 fastapi
