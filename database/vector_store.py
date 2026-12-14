@@ -133,7 +133,8 @@ def search(
 ) -> list[dict]:
     """
     Runs retrieval in one of two modes:
-    - hybrid_enabled=True: dense + sparse prefetch fused via RRF (falls back to dense-only if sparse vectors are empty).
+    - hybrid_enabled=True: dense + sparse prefetch fused via RRF
+      (falls back to dense-only if sparse vectors are empty).
     - hybrid_enabled=False: dense-only vector search.
     """
     use_hybrid = settings.hybrid_enabled if hybrid_enabled is None else hybrid_enabled
@@ -160,7 +161,8 @@ def search(
         # Scenario 2: hybrid_enabled=False (or API backend with empty sparse vectors)
         if use_hybrid and not has_sparse:
             logger.warning(
-                "hybrid_enabled=True requested, but sparse vectors are empty; falling back to dense-only search"
+                "hybrid_enabled=True requested, but sparse vectors are empty; "
+                "falling back to dense-only search"
             )
         results = client.query_points(
             collection_name=settings.qdrant_collection,

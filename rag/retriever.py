@@ -13,7 +13,10 @@ def retrieve_candidates(
     per_query_k: int = 12,
     max_candidates: int = 25,
 ) -> list[dict]:
-    """Fetches hybrid candidates across multiple queries and deduplicates by (source, page, text)."""
+    """
+    Fetches hybrid candidates across multiple queries and deduplicates
+    by (source, page, text).
+    """
     client = client or get_qdrant_client()
     pool: dict[tuple, dict] = {}
 

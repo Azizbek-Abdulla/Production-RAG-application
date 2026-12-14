@@ -44,17 +44,23 @@ def _expand_queries(last_message: str, history: str) -> list[str]:
     model = get_base_llm()
     resp = model.invoke(
         [
-            SystemMessage(
-                content=(
-                    "You are a search query optimizer for a cross-lingual (Uzbek/Russian/English) RAG system.\n"
-                    "Given the conversation history and the user's latest question:\n"
-                    "1. Resolve any pronouns ('bu', 'ular', 'it', 'that') using the history.\n"
-                    "2. Output exactly 3 concise, keyword-rich search queries in ENGLISH.\n"
-                    "   - Line 1 must be the clearest direct English translation of the user's question (used for cross-encoder reranking).\n"
-                    "   - Lines 2 and 3 must add specific historical/domain entities, battles, or synonyms likely found in English textbooks.\n"
-                    "Return ONLY one English query per line, no numbering, no bullets, no extra languages."
-                )
-            ),
+SystemMessage(
+            content=(
+                "You are a search query optimizer for a cross-lingual "
+                "(Uzbek/Russian/English) RAG system.\n"
+                "Given the conversation history and the user's latest question:\n"
+                "1. Resolve any pronouns ('bu', 'ular', 'it', 'that') using "
+                "the history.\n"
+                "2. Output exactly 3 concise, keyword-rich search queries in "
+                "ENGLISH.\n"
+                " - Line 1 must be the clearest direct English translation "
+                "of the user's question (used for cross-encoder reranking).\n"
+                " - Lines 2 and 3 must add specific historical/domain entities, "
+                "battles, or synonyms likely found in English textbooks.\n"
+                "Return ONLY one English query per line, no numbering, "
+                "no bullets, no extra languages."
+            )
+        ),
             HumanMessage(content=f"History:\n{history}\n\nLatest question: {last_message}"),
         ]
     )
@@ -109,9 +115,12 @@ def agent_node(state: AgentState) -> dict:
             "QOIDALAR:\n"
             "1. Quyida berilgan <context> bo'laklari ingliz, rus yoki o'zbek tilida bo'lishi "
             "mumkin. Ularni diqqat bilan o'qi va foydalanuvchi savol bergan tilda "
-            "(masalan, o'zbek tilida) barcha tegishli faktlarni birlashtirib, to'liq va aniq tushuntirib ber.\n"
-            "2. Javobni FAQAT <context> ichidagi faktlarga asosla. Tashqi bilimlarni qo'shma.\n"
-            "3. Har bir fakt yoki gap oxirida tegishli manba belgisini aniq ko'rsat: masalan, [C1] yoki [C1, C3].\n"
+            "(masalan, o'zbek tilida) barcha tegishli faktlarni "
+                "birlashtirib, to'liq va aniq tushuntirib ber.\n"
+                "2. Javobni FAQAT <context> ichidagi faktlarga asosla. "
+                "Tashqi bilimlarni qo'shma.\n"
+                "3. Har bir fakt yoki gap oxirida tegishli manba belgisini "
+                "aniq ko'rsat: masalan, [C1] yoki [C1, C3].\n"
             "4. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
             "'Yuklangan hujjatda bu haqida ma'lumot topilmadi' deb javob ber.\n"
             "5. Javob oxirida foydalanilgan fayl nomi va sahifa raqamlarini keltir "
