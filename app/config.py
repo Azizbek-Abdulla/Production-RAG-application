@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     oss_model: str = Field(default="qwen2.5:3b")
     oss_api_key: str = Field(default="ollama")
     better_model: str = Field(default="gpt-4.1")
-    judge_model: str = Field(default="gpt-6.2-sol")
+    judge_model: str = Field(default="gpt-4o-mini")
     llm_temperature: float = Field(default=0.0)
 
     qdrant_url: str = Field(default="http://localhost:6333")
@@ -38,9 +38,10 @@ class Settings(BaseSettings):
     oss_embedding_model: str = Field(default="BAAI/bge-m3")
     embedding_dim: int = Field(default=1024)
 
-    reranker_provider: str = Field(default="api") # api or oss
-    api_reranker_model: str = Field(default="cohere/rerank-v3.5")
+    reranker_provider: str = Field(default="api")  # api or oss
+    api_reranker_model: str = Field(default="rerank-v3.5")
     oss_reranker_model: str = Field(default="BAAI/bge-reranker-v2-m3")
+    cohere_api_key: str | None = Field(default=None)
     reranker_top_k: int = Field(default=5)
 
     retrieval_top_k: int = Field(default=20)
@@ -54,12 +55,23 @@ class Settings(BaseSettings):
     database_url: str = Field(default="./data/memory.db")
     api_key: str = Field(default="dev-secret-key")
 
+    @property
+    def embedding_model(self) -> str:
+        return self.oss_embedding_model
+
+    @property
+    def reranker_model(self) -> str:
+        if self.reranker_provider.lower() == "oss":
+            return self.oss_reranker_model
+        return self.api_reranker_model
+
     def model_post_init(self, __context) -> None:
+        if self.openai_api_key:
+            os.environ.setdefault("OPENAI_API_KEY", self.openai_api_key)
         if self.LANGFUSE_PUBLIC_KEY and self.LANGFUSE_SECRET_KEY:
             os.environ.setdefault("LANGFUSE_PUBLIC_KEY", self.LANGFUSE_PUBLIC_KEY)
             os.environ.setdefault("LANGFUSE_SECRET_KEY", self.LANGFUSE_SECRET_KEY)
             os.environ.setdefault("LANGFUSE_BASE_URL", self.LANGFUSE_BASE_URL)
-
 
 @lru_cache
 def get_settings() -> Settings:
