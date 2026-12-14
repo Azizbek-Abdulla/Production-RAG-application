@@ -1,5 +1,5 @@
 """
-Embedding generation using BGEM3FlagModel.
+Embedding generation using OpenAIEmbeddings or BGEM3FlagModel based on setup choice.
 
 Usage:
     from rag.embeddings import get_embedder, embed_texts
@@ -9,6 +9,7 @@ Usage:
 """
 
 from FlagEmbedding import BGEM3FlagModel
+from langchain_openai import OpenAIEmbeddings
 from qdrant_client.http import models as qmodels
 
 from app.config import settings
@@ -16,7 +17,7 @@ from utils.log import get_logger
 
 logger = get_logger(__name__)
 
-_embedding_cache: BGEM3FlagModel | None = None
+_embedding_cache = None
 
 
 def get_embedder() -> BGEM3FlagModel:
@@ -31,14 +32,20 @@ def get_embedder() -> BGEM3FlagModel:
         return _embedding_cache
 
     logger.info("Loading embedding model", model=settings.embedding_model)
-    _embedding_cache = BGEM3FlagModel(settings.embedding_model)
-    logger.info("Embedding model loaded")
 
+    backend = getattr(settings, "embedding_backend", "oss")
+    if backend == "oss":
+        _embedding_cache = BGEM3FlagModel(settings.oss_embedding_model)
+
+    else:
+        _embedding_cache = OpenAIEmbeddings(model=settings.api_embedding_model)
+
+    
+    logger.info("Embedding model loaded")
     return _embedding_cache
 
-
 def embed_texts(
-    embedder: BGEM3FlagModel, texts: list[str]
+    embedder, texts: list[str]
 ) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
     """
     Embeds a batch of texts and returns a dense vectors (one per text).
@@ -49,6 +56,12 @@ def embed_texts(
         return [], []
 
     logger.info("Embedding texts", num_texts=len(texts))
+
+    if isinstance(embedder, OpenAIEmbeddings):
+        dense_vectors = embedder.embed_documents(texts)
+        empty_sparse = [qmodels.SparseVectorParams(indices=[], values=[]) for _ in texts]
+        logger.info("Embedding complete", num_vectors=len(dense_vectors))
+        return dense_vectors, empty_sparse
 
     output = embedder.encode(
         texts,
@@ -74,7 +87,7 @@ def embed_texts(
     return dense_vectors, sparse_vectors
 
 
-def embed_query(embedder: BGEM3FlagModel, query: str) -> tuple[list[float], qmodels.SparseVector]:
+def embed_query(embedder, query: str) -> tuple[list[float], qmodels.SparseVector]:
     """
     Embeds single query string
     """
