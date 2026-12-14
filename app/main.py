@@ -21,11 +21,13 @@ from app.services import (
 )
 from database.vector_store import get_qdrant_client
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     yield
     if settings.LANGFUSE_SECRET_KEY and settings.LANGFUSE_PUBLIC_KEY:
         get_client().flush()
+
 
 app = FastAPI(title="Production RAG agent API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(

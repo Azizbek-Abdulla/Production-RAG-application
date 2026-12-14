@@ -35,3 +35,6 @@ eval/results/
 .DS_Store
 .idea/
 .vscode/
+
+running_rag.py
+rag/checking.py
