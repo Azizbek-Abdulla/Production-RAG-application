@@ -8,6 +8,7 @@ Usage:
     upsert_chunks(client, chunks, embeddings)
 """
 
+from pathlib import Path
 import uuid
 from functools import lru_cache
 
@@ -19,9 +20,6 @@ from rag.embeddings import embed_query, get_embedder
 from utils.log import get_logger
 
 logger = get_logger(__name__)
-
-embedder = get_embedder()
-
 
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
@@ -66,72 +64,109 @@ def upsert_chunks(
     chunks: list[dict],
     embeddings: tuple[list[list[float]], list[qmodels.SparseVector]],
 ) -> None:
-    """
-    Writes chunks and their embeddings into Qdrant vector store as points.
-    chunks: list of Chunk objects from rag/chunker.py
-    embeddings: list of vectors, same length and order as chunks.
-    """
     dense_vecs, sparse_vecs = embeddings
-    if len(chunks) != len(dense_vecs):
+    if len(chunks) != len(dense_vecs) or len(chunks) != len(sparse_vecs):
         logger.error(
-            "Chunks/embedding size mismatch occured",
+            "Chunks/embedding size mismatch occurred",
             num_chunks=len(chunks),
-            num_embeddings=len(embeddings),
+            num_dense=len(dense_vecs),
+            num_sparse=len(sparse_vecs),
         )
+        raise ValueError("chunks and embeddings must have the same length")
 
-        raise ValueError("chunks and embeddings must the same length")
-
-    ids = [str(uuid.uuid4()) for _ in range(1, len(chunks) + 1)]
     if not chunks:
         return
+
     payloads = [
-        c
-        if isinstance(c, dict)
-        else {
-            "text": c.text,
-            "source": c.source,
-            "page": c.page,
-            "chunk_id": getattr(c, "chunk_id", None),
+        {
+            "text": c["text"] if isinstance(c, dict) else c.text,
+            "source": Path(c["source"] if isinstance(c, dict) else c.source).name,
+            "page": c["page"] if isinstance(c, dict) else c.page,
+            "chunk_id": (c.get("chunk_id") if isinstance(c, dict) else getattr(c, "chunk_id", None)),
         }
         for c in chunks
     ]
 
+    ids = [
+        str(
+            uuid.uuid5(
+                uuid.NAMESPACE_DNS,
+                f"{p['source']}:{p['page']}:{idx}:{p['text']}",
+            )
+        )
+        for idx, p in enumerate(payloads)
+    ]
+
     points = qmodels.Batch(
-        ids=ids, vectors={"dense": dense_vecs, "sparse": sparse_vecs}, payloads=payloads
+        ids=ids,
+        vectors={"dense": dense_vecs, "sparse": sparse_vecs},
+        payloads=payloads,
     )
 
     client.upsert(collection_name=settings.qdrant_collection, points=points)
-
     logger.info(
         "Upserted chunks into Qdrant", collection=settings.qdrant_collection, num_points=len(chunks)
     )
 
-
-def search(client: QdrantClient, user_query_raw: str, top_k: int = 20) -> list[dict]:
-    """Runs hybrid (dense + sparse + RRF) search and returns plain dicts."""
-    logger.info("Running vector search", top_k=top_k)
-    os_query_dense, os_query_sparse = embed_query(embedder=embedder, query=user_query_raw)
-    results = client.query_points(
-        collection_name=settings.qdrant_collection,
-        prefetch=[
-            qmodels.Prefetch(query=os_query_dense, using="dense", limit=20),
-            qmodels.Prefetch(query=os_query_sparse, using="sparse", limit=20),
-        ],
-        query=qmodels.FusionQuery(fusion=qmodels.Fusion.RRF),
-        limit=10,
-        with_payload=True,
-    )
-
-    matches = [
+def _format_matches(points: list[qmodels.ScoredPoint]) -> list[dict]:
+    return [
         {
             "text": r.payload.get("text", ""),
             "source": r.payload.get("source", "unknown"),
             "page": r.payload.get("page"),
             "score": r.score,
         }
-        for r in results.points
+        for r in points
         if r.payload
     ]
 
-    logger.info("Search complete", num_matches=len(matches))
+
+def search(
+    client: QdrantClient,
+    user_query_raw: str,
+    top_k: int = 20,
+    hybrid_enabled: bool | None = None,
+) -> list[dict]:
+    """
+    Runs retrieval in one of two modes:
+    - hybrid_enabled=True: dense + sparse prefetch fused via RRF (falls back to dense-only if sparse vectors are empty).
+    - hybrid_enabled=False: dense-only vector search.
+    """
+    use_hybrid = settings.hybrid_enabled if hybrid_enabled is None else hybrid_enabled
+    logger.info("Running vector search", top_k=top_k, hybrid_enabled=use_hybrid)
+
+    query_dense, query_sparse = embed_query(embedder=get_embedder(), query=user_query_raw)
+    has_sparse = bool(query_sparse and query_sparse.indices)
+    prefetch_limit = max(top_k, 20)
+
+    # Scenario 1: hybrid_enabled=True (and sparse vectors exist)
+    if use_hybrid and has_sparse:
+        results = client.query_points(
+            collection_name=settings.qdrant_collection,
+            prefetch=[
+                qmodels.Prefetch(query=query_dense, using="dense", limit=prefetch_limit),
+                qmodels.Prefetch(query=query_sparse, using="sparse", limit=prefetch_limit),
+            ],
+            query=qmodels.FusionQuery(fusion=qmodels.Fusion.RRF),
+            limit=top_k,
+            with_payload=True,
+        )
+        mode_used = "hybrid_rrf"
+    else:
+        # Scenario 2: hybrid_enabled=False (or API backend with empty sparse vectors)
+        if use_hybrid and not has_sparse:
+            logger.warning(
+                "hybrid_enabled=True requested, but sparse vectors are empty; falling back to dense-only search"
+            )
+        results = client.query_points(
+            collection_name=settings.qdrant_collection,
+            query=query_dense,
+            using="dense",
+            limit=top_k,
+            with_payload=True,
+        )
+        mode_used = "dense_only"
+
+    matches = _format_matches(results.points)
+    logger.info("Search complete", mode=mode_used, num_matches=len(matches))
     return matches

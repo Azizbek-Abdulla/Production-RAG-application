@@ -20,7 +20,7 @@ logger = get_logger(__name__)
 _embedding_cache = None
 
 
-def get_embedder() -> BGEM3FlagModel:
+def get_embedder():
     """
     Loads the embedding model once and reuses it. Loading is slow,
     so this is cached at the module level -- call this once
@@ -31,26 +31,27 @@ def get_embedder() -> BGEM3FlagModel:
     if _embedding_cache is not None:
         return _embedding_cache
 
-    logger.info("Loading embedding model", model=settings.embedding_model)
-
     backend = getattr(settings, "embedding_backend", "oss")
+    model_name = (
+        settings.oss_embedding_model if backend == "oss" else settings.api_embedding_model
+    )
+    logger.info("Loading embedding model", backend=backend, model=model_name)
+
     if backend == "oss":
-        _embedding_cache = BGEM3FlagModel(settings.oss_embedding_model)
-
+        _embedding_cache = BGEM3FlagModel(model_name)
     else:
-        _embedding_cache = OpenAIEmbeddings(model=settings.api_embedding_model)
+        _embedding_cache = OpenAIEmbeddings(model=model_name)
 
-    
     logger.info("Embedding model loaded")
     return _embedding_cache
+
 
 def embed_texts(
     embedder, texts: list[str]
 ) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
     """
-    Embeds a batch of texts and returns a dense vectors (one per text).
+    Embeds a batch of texts and returns dense vectors and sparse vectors.
     """
-
     if not texts:
         logger.warning("embed_texts called with an empty list")
         return [], []
@@ -59,7 +60,7 @@ def embed_texts(
 
     if isinstance(embedder, OpenAIEmbeddings):
         dense_vectors = embedder.embed_documents(texts)
-        empty_sparse = [qmodels.SparseVectorParams(indices=[], values=[]) for _ in texts]
+        empty_sparse = [qmodels.SparseVector(indices=[], values=[]) for _ in texts]
         logger.info("Embedding complete", num_vectors=len(dense_vectors))
         return dense_vectors, empty_sparse
 
@@ -77,19 +78,19 @@ def embed_texts(
 
     sparse_vectors = [
         qmodels.SparseVector(
-            indices=[int(k) for k in item.keys()], values=[float(v) for v in item.values()]
+            indices=[int(k) for k in item.keys()],
+            values=[float(v) for v in item.values()],
         )
         for item in sparse_vectors_raw
     ]
 
     logger.info("Embedding complete", num_vectors=len(dense_vectors))
-
     return dense_vectors, sparse_vectors
 
 
 def embed_query(embedder, query: str) -> tuple[list[float], qmodels.SparseVector]:
     """
-    Embeds single query string
+    Embeds a single query string.
     """
     dense_vecs, sparse_vecs = embed_texts(embedder=embedder, texts=[query])
     return dense_vecs[0], sparse_vecs[0]
