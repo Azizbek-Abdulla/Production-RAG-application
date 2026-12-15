@@ -22,12 +22,12 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default=...)
     model_backend: str = Field(default="api")  # "api" or "oss"
     embedding_backend: str = Field(default="api")  # "api" or "oss"
-    api_model: str = Field(default="gpt-4o-mini")
+    api_model: str = Field(default="gpt-4.1")
     oss_base_url: str = Field(default="http://localhost:11434/v1")
     oss_model: str = Field(default="qwen2.5:3b")
     oss_api_key: str = Field(default="ollama")
     better_model: str = Field(default="gpt-4.1")
-    judge_model: str = Field(default="gpt-4o-mini")
+    judge_model: str = Field(default="gpt-4.1")
     llm_temperature: float = Field(default=0.0)
 
     qdrant_url: str = Field(default="http://localhost:6333")
