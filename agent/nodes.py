@@ -127,8 +127,8 @@ def agent_node(state: AgentState) -> dict:
             "aniq ko'rsat: masalan, [C1] yoki [C1, C3].\n"
             "4. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
             "'Yuklangan hujjatda bu haqida ma'lumot topilmadi' deb javob ber.\n"
-            f"5. Javob oxirida faqat haqiqiy fayl nomi ({sources_hint}) va sahifa raqamlarini keltir "
-            "(masalan, world_war.pdf, 142-sahifa). Boshqa fayl nomi to'qima.\n\n"
+            f"5. Javob oxirida faqat haqiqiy fayl nomi ({sources_hint}) va sahifa raqamlarini "
+            "keltir (masalan, world_war.pdf, 142-sahifa). Boshqa fayl nomi to'qima.\n\n"
             f"<context>\n{context}\n</context>"
         )
         message = [SystemMessage(content=system_prompt)] + state["messages"]

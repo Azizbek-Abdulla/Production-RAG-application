@@ -28,7 +28,8 @@ EVAL_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVAL_DIR / "results"
 
 _FOOTER_PATTERN = re.compile(
-    r"\n+\s*(?:Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?|Использованные источники|Источник)\s*:.*$",
+    r"\n+\s*(?:Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?|Использованные источники|Источник)"
+    "\s*:.*$",
     flags=re.IGNORECASE | re.DOTALL,
 )
 _CITATION_TAG_PATTERN = re.compile(r"\s*\[C\d+(?:\s*,\s*C\d+)*\]")
