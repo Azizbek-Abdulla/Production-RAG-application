@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,12 +27,25 @@ from app.config import settings
 EVAL_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVAL_DIR / "results"
 
+_FOOTER_PATTERN = re.compile(
+    r"\n+\s*(?:Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?|Использованные источники|Источник)\s*:.*$",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_CITATION_TAG_PATTERN = re.compile(r"\s*\[C\d+(?:\s*,\s*C\d+)*\]")
+
+
+def _clean_answer_for_eval(answer: str) -> str:
+    """Removes inline [C1] tags and trailing file/page footers before RAGAS claim scoring."""
+    cleaned = _FOOTER_PATTERN.sub("", answer or "")
+    cleaned = _CITATION_TAG_PATTERN.sub("", cleaned)
+    return cleaned.strip()
+
 
 def build_hf_dataset(records: list[dict[str, Any]]) -> Dataset:
     return Dataset.from_dict(
         {
             "question": [r["question"] for r in records],
-            "answer": [r["answer"] for r in records],
+            "answer": [_clean_answer_for_eval(r["answer"]) for r in records],
             "contexts": [r["contexts"] for r in records],
             "ground_truth": [r.get("ground_truth", "") for r in records],
         }
@@ -70,8 +84,11 @@ def score_benchmark_file(
     )
 
     df = ragas_result.to_pandas()
+    df["language"] = [r.get("language", "unknown") for r in records]
+
     metric_cols = [
-        col for col in ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
+        col
+        for col in ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
         if col in df.columns
     ]
 
@@ -79,6 +96,14 @@ def score_benchmark_file(
     for col in metric_cols:
         mean_val = df[col].mean(skipna=True)
         summary_scores[col] = None if mean_val != mean_val else round(float(mean_val), 4)
+
+    scores_by_language: dict[str, dict[str, float | None]] = {}
+    for lang, group in df.groupby("language"):
+        lang_scores: dict[str, float | None] = {}
+        for col in metric_cols:
+            mean_val = group[col].mean(skipna=True)
+            lang_scores[col] = None if mean_val != mean_val else round(float(mean_val), 4)
+        scores_by_language[str(lang)] = lang_scores
 
     per_sample_scores = df.to_dict(orient="records")
 
@@ -91,6 +116,7 @@ def score_benchmark_file(
             "embedding_model": embedding_model,
         },
         "summary_scores": summary_scores,
+        "scores_by_language": scores_by_language,
         "benchmark_summary": raw.get("summary", {}),
         "per_sample": per_sample_scores,
     }
@@ -99,6 +125,7 @@ def score_benchmark_file(
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Saved RAGAS report -> {out_path}")
     print("Summary scores:", json.dumps(summary_scores, indent=2))
+    print("Scores by language:", json.dumps(scores_by_language, indent=2))
     return out_path
 
 
@@ -110,8 +137,8 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="Path to benchmark JSON file in eval/results/",
     )
-    parser.add_argument("--judge-model", type=str, default="gpt-4o-mini")
-    parser.add_argument("--embedding-model", type=str, default="text-embedding-3-small")
+    parser.add_argument("--judge-model", type=str, default="gpt-4.1")
+    parser.add_argument("--embedding-model", type=str, default="text-embedding-3-large")
     parser.add_argument("--max-workers", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=120)
     return parser.parse_args()

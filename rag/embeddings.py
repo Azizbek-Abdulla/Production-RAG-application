@@ -1,5 +1,5 @@
 """
-Embedding generation using OpenAIEmbeddings or BGEM3FlagModel based on setup choice.
+Embedding generation using OpenAIEmbeddings (+ Qdrant/bm25) or BGEM3FlagModel.
 
 Usage:
     from rag.embeddings import get_embedder, embed_texts
@@ -8,6 +8,7 @@ Usage:
     dense_vectors, sparse_vectors = embed_texts(embedder, ["Hello world", "hello python"])
 """
 
+from fastembed import SparseTextEmbedding
 from FlagEmbedding import BGEM3FlagModel
 from langchain_openai import OpenAIEmbeddings
 from qdrant_client.http import models as qmodels
@@ -18,6 +19,17 @@ from utils.log import get_logger
 logger = get_logger(__name__)
 
 _embedding_cache = None
+_bm25_cache = None
+
+
+def _get_bm25_embedder() -> SparseTextEmbedding:
+    """Lazily loads Qdrant's lightweight BM25 sparse encoder once per process."""
+    global _bm25_cache
+    if _bm25_cache is None:
+        logger.info("Loading Qdrant/bm25 sparse model")
+        _bm25_cache = SparseTextEmbedding(model_name="Qdrant/bm25")
+        logger.info("Qdrant/bm25 sparse model loaded")
+    return _bm25_cache
 
 
 def get_embedder():
@@ -32,19 +44,26 @@ def get_embedder():
         return _embedding_cache
 
     backend = getattr(settings, "embedding_backend", "oss")
-    model_name = settings.oss_embedding_model if backend == "oss" else settings.api_embedding_model
+    model_name = (
+        settings.oss_embedding_model
+        if backend == "oss"
+        else settings.api_embedding_model
+    )
     logger.info("Loading embedding model", backend=backend, model=model_name)
 
     if backend == "oss":
         _embedding_cache = BGEM3FlagModel(model_name)
     else:
         _embedding_cache = OpenAIEmbeddings(model=model_name)
+        _get_bm25_embedder()
 
     logger.info("Embedding model loaded")
     return _embedding_cache
 
 
-def embed_texts(embedder, texts: list[str]) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
+def embed_texts(
+    embedder, texts: list[str]
+) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
     """
     Embeds a batch of texts and returns dense vectors and sparse vectors.
     """
@@ -56,9 +75,20 @@ def embed_texts(embedder, texts: list[str]) -> tuple[list[list[float]], list[qmo
 
     if isinstance(embedder, OpenAIEmbeddings):
         dense_vectors = embedder.embed_documents(texts)
-        empty_sparse = [qmodels.SparseVector(indices=[], values=[]) for _ in texts]
-        logger.info("Embedding complete", num_vectors=len(dense_vectors))
-        return dense_vectors, empty_sparse
+        bm25 = _get_bm25_embedder()
+        sparse_vectors = [
+            qmodels.SparseVector(
+                indices=vec.indices.tolist(),
+                values=vec.values.tolist(),
+            )
+            for vec in bm25.embed(texts)
+        ]
+        logger.info(
+            "Embedding complete",
+            num_vectors=len(dense_vectors),
+            sparse_backend="Qdrant/bm25",
+        )
+        return dense_vectors, sparse_vectors
 
     output = embedder.encode(
         texts,

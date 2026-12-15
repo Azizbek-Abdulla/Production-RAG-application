@@ -56,7 +56,9 @@ def ensure_collection(client: QdrantClient) -> None:
                 size=settings.embedding_dim, distance=qmodels.Distance.COSINE
             )
         },
-        sparse_vectors_config={"sparse": qmodels.SparseVectorParams()},
+        sparse_vectors_config={
+            "sparse": qmodels.SparseVectorParams(modifier=qmodels.Modifier.IDF)
+        },
     )
 
 

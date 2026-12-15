@@ -25,17 +25,18 @@ def classify_node(state: AgentState) -> dict:
             SystemMessage(
                 content=(
                     "Suhbat tarixi va oxirgi savolga qarab foydalanuvchi niyatini aniqlang.\n"
-                    "- Agar savol yuklangan hujjat/PDF mazmuniga oid bo'lsa yoki oldingi "
-                    "hujjat mavzusini davom ettirsa, faqat 'rag' so'zini qaytaring.\n"
-                    "- Faqat salomlashish, matematika kalkulyatori, ochiq internet qidiruvi "
-                    "yoki Notion'ga saqlash so'ralsa, faqat 'direct' so'zini qaytaring."
+                    "- Har qanday faktik, tarixiy, ilmiy yoki yuklangan hujjat/PDF mazmuniga "
+                    "oid savollar uchun har doim faqat 'rag' so'zini qaytaring.\n"
+                    "- FAQAT oddiy salomlashish ('salom', 'hello'), matematika hisob-kitobi, "
+                    "bugungi ob-havo/yangiliklar kabi jonli internet qidiruvi yoki Notion'ga "
+                    "saqlash so'ralgandagina 'direct' so'zini qaytaring."
                 )
             ),
             HumanMessage(content=f"Suhbat tarixi:\n{history}"),
         ]
     )
     raw_text = str(raw.content).strip().lower()
-    intent = "rag" if "rag" in raw_text else "direct"
+    intent = "direct" if raw_text == "direct" else "rag"
     return {"intent": intent}
 
 
@@ -77,7 +78,7 @@ def retrieve_node(state: AgentState) -> dict:
     )
     queries = _expand_queries(last_message=last_message, history=history)
 
-    # 1. Fast hybrid vector search across all 3 English queries (no reranking yet)
+    # 1. Hybrid vector search across all 3 English queries
     candidates = retrieve_candidates(queries=queries, per_query_k=12, max_candidates=25)
 
     # 2. Single-pass cross-encoder reranking against the primary English query
@@ -110,6 +111,9 @@ def agent_node(state: AgentState) -> dict:
             }
 
         context = format_context(chunks=chunks)
+        source_names = sorted({str(c.get("source", "document.pdf")) for c in chunks})
+        sources_hint = ", ".join(source_names)
+
         system_prompt = (
             "Sen hujjatga asoslangan (RAG) AI yordamchisan.\n"
             "QOIDALAR:\n"
@@ -123,15 +127,18 @@ def agent_node(state: AgentState) -> dict:
             "aniq ko'rsat: masalan, [C1] yoki [C1, C3].\n"
             "4. Agar <context> ichida savolga tegishli hech qanday ma'lumot bo'lmasagina, "
             "'Yuklangan hujjatda bu haqida ma'lumot topilmadi' deb javob ber.\n"
-            "5. Javob oxirida foydalanilgan fayl nomi va sahifa raqamlarini keltir "
-            f"(masalan, world_war.pdf, 142-sahifa).\n\n<context>\n{context}\n</context>"
+            f"5. Javob oxirida faqat haqiqiy fayl nomi ({sources_hint}) va sahifa raqamlarini keltir "
+            "(masalan, world_war.pdf, 142-sahifa). Boshqa fayl nomi to'qima.\n\n"
+            f"<context>\n{context}\n</context>"
         )
-    else:
-        system_prompt = (
-            "Sen foydali AI yordamchisan. Agar kerak bo'lsa, kalkulyator, veb-qidiruv "
-            "yoki Notion'ga saqlash vositalaridan foydalan. Soxta manba to'qima."
-        )
+        message = [SystemMessage(content=system_prompt)] + state["messages"]
+        response = get_base_llm().invoke(message)
+        return {"messages": [response]}
 
+    system_prompt = (
+        "Sen foydali AI yordamchisan. Agar kerak bo'lsa, kalkulyator, veb-qidiruv "
+        "yoki Notion'ga saqlash vositalaridan foydalan. Soxta manba to'qima."
+    )
     message = [SystemMessage(content=system_prompt)] + state["messages"]
     response = get_llm().invoke(message)
     return {"messages": [response]}
