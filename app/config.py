@@ -22,13 +22,18 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default=...)
     model_backend: str = Field(default="api")  # "api" or "oss"
     embedding_backend: str = Field(default="api")  # "api" or "oss"
-    api_model: str = Field(default="gpt-4.1")
+    api_model: str = Field(default="gpt-4o-mini")
     oss_base_url: str = Field(default="http://localhost:11434/v1")
     oss_model: str = Field(default="qwen2.5:3b")
     oss_api_key: str = Field(default="ollama")
     better_model: str = Field(default="gpt-4.1")
-    judge_model: str = Field(default="gpt-4.1")
+    judge_model: str = Field(default="gpt-4o-mini")
     llm_temperature: float = Field(default=0.0)
+    qwen_model: str = Field(default="qwen3.8-flash")
+    qwen_api_key: str | None = Field(default=None)
+    qwen_base_url: str = Field(default="https://ws-8awv3gcrq1yxa9em.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1")
+    qwen_enable_thinking: bool = Field(default=False)
+    qwen_better_model: str = Field(default="qwen3.8-flash") 
 
     qdrant_url: str = Field(default="http://localhost:6333")
     qdrant_api_key: str | None = Field(default=None)
@@ -57,7 +62,9 @@ class Settings(BaseSettings):
 
     @property
     def embedding_model(self) -> str:
-        return self.oss_embedding_model
+        if self.embedding_backend.lower() == "oss":
+            return self.oss_embedding_model
+        return self.api_embedding_model
 
     @property
     def reranker_model(self) -> str:
