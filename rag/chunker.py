@@ -1,11 +1,7 @@
 from dataclasses import dataclass, field
-from functools import lru_cache
 
-from docling.chunking import HybridChunker
-from docling.document_converter import DocumentConverter
-from transformers import AutoTokenizer
+import fitz  # PyMuPDF
 
-from app.config import settings
 from utils.log import get_logger
 
 logger = get_logger(__name__)
@@ -13,7 +9,7 @@ logger = get_logger(__name__)
 
 @dataclass
 class Chunk:
-    """One unit of text that will become one vector in Qdrant"""
+    """One unit of text that will become one vector in Qdrant."""
 
     text: str
     source: str
@@ -22,18 +18,31 @@ class Chunk:
     metadata: dict = field(default_factory=dict)
 
 
-@lru_cache(maxsize=1)
-def get_hybrid_chunker(max_tokens: int = 512) -> HybridChunker:
-    tokenizer = AutoTokenizer.from_pretrained(settings.embedding_model)
-    return HybridChunker(tokenizer=tokenizer, max_tokens=max_tokens, merge_peers=True)
+def _split_text_with_overlap(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
+    """Split text cleanly along paragraph/sentence boundaries with overlap."""
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        return []
+    if len(cleaned) <= chunk_size:
+        return [cleaned]
 
-
-def parse_document(file_path: str):
-    logger.info("Parsing document", file_path=file_path)
-    converter = DocumentConverter()
-    result = converter.convert(file_path)
-    logger.info("Document parsed", file_path=file_path, num_pages=len(result.document.pages))
-    return result.document
+    chunks: list[str] = []
+    start = 0
+    step = max(1, chunk_size - chunk_overlap)
+    while start < len(cleaned):
+        end = min(len(cleaned), start + chunk_size)
+        if end < len(cleaned):
+            # Prefer breaking on a sentence or word boundary
+            split_at = max(cleaned.rfind(". ", start, end), cleaned.rfind(" ", start, end))
+            if split_at > start + chunk_size // 2:
+                end = split_at + 1
+        piece = cleaned[start:end].strip()
+        if piece:
+            chunks.append(piece)
+        if end >= len(cleaned):
+            break
+        start += step
+    return chunks
 
 
 def chunk_document(
@@ -41,34 +50,33 @@ def chunk_document(
     chunk_size: int = 1000,
     chunk_overlap: int = 150,
 ) -> list[Chunk]:
-    """Parse a file with Docling and chunk document-wide while preserving exact page numbers."""
-    document = parse_document(file_path)
-    chunker = get_hybrid_chunker(max_tokens=512)
+    """Parse a PDF with PyMuPDF and chunk page-by-page while preserving exact page numbers."""
+    logger.info("Parsing document with PyMuPDF", file_path=file_path)
+    doc = fitz.open(file_path)
+    num_pages = len(doc)
+    logger.info("Document parsed", file_path=file_path, num_pages=num_pages)
 
     all_chunks: list[Chunk] = []
-    for idx, doc_chunk in enumerate(chunker.chunk(dl_doc=document)):
-        pages = sorted(
-            {
-                prov.page_no
-                for item in doc_chunk.meta.doc_items
-                for prov in getattr(item, "prov", [])
-                if getattr(prov, "page_no", None) is not None
-            }
-        )
-        primary_page = pages[0] if pages else 1
-        enriched_text = chunker.contextualize(chunk=doc_chunk).strip()
-        if not enriched_text:
-            continue
+    chunk_idx = 0
 
-        all_chunks.append(
-            Chunk(
-                text=enriched_text,
-                source=file_path,
-                page=primary_page,
-                chunk_id=idx,
-                metadata={"pages": pages, "page_end": pages[-1] if pages else primary_page},
+    for page_index in range(num_pages):
+        page_no = page_index + 1
+        page_text = doc[page_index].get_text("text")
+        pieces = _split_text_with_overlap(
+            page_text, chunk_size=chunk_size, chunk_overlap=chunk_overlap
+        )
+        for piece in pieces:
+            all_chunks.append(
+                Chunk(
+                    text=piece,
+                    source=file_path,
+                    page=page_no,
+                    chunk_id=chunk_idx,
+                    metadata={"pages": [page_no], "page_end": page_no},
+                )
             )
-        )
+            chunk_idx += 1
 
+    doc.close()
     logger.info("Chunking complete", file_path=file_path, total_chunks=len(all_chunks))
     return all_chunks
