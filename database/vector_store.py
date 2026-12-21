@@ -30,7 +30,8 @@ def get_qdrant_client() -> QdrantClient:
     """
     logger.info("connecting to Qdrant", url=settings.qdrant_url)
 
-    client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key)
+    client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key,
+                          check_compatibility=False)
 
     return client
 
@@ -114,18 +115,18 @@ def upsert_chunks(
     )
 
 
-def _format_matches(points: list[qmodels.ScoredPoint]) -> list[dict]:
+def _format_matches(points):
     return [
         {
             "text": r.payload.get("text", ""),
             "source": r.payload.get("source", "unknown"),
             "page": r.payload.get("page"),
+            "chunk_id": r.payload.get("chunk_id"),
             "score": r.score,
         }
         for r in points
         if r.payload
     ]
-
 
 def search(
     client: QdrantClient,
