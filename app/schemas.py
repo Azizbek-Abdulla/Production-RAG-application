@@ -12,6 +12,15 @@ class SourceItem(BaseModel):
     text: str
 
 
+class CitationItem(BaseModel):
+    marker: str
+    chunk_id: int | str | None = None
+    source: str
+    page: int | None = None
+    score: float | None = None
+    snippet: str
+
+
 class CandidateItem(BaseModel):
     source: str
     page: int | None = None
@@ -25,7 +34,9 @@ class CandidateItem(BaseModel):
 class MessageResponse(BaseModel):
     session_id: str
     answer: str
+    citations: list[CitationItem] = []
     sources: list[SourceItem] = []
+    candidates: list[CandidateItem] = []
     intent: str
 
 
