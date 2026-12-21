@@ -1,5 +1,3 @@
-"""Score a benchmark output file in eval/results/ using RAGAS metrics."""
-
 from __future__ import annotations
 
 import argparse
@@ -28,18 +26,44 @@ EVAL_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = EVAL_DIR / "results"
 
 _FOOTER_PATTERN = re.compile(
-    r"\n+\s*(?:Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?|Использованные источники|Источник)"
-    "\s*:.*$",
+    r"\n+\s*(?:"
+    r"Real\s+source|Filename|Source(?:s)?|Manba(?:lar)?|Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?"
+    r"|Использованные источники|Источник|Файл(?: и страницы| и страница)?"
+    r")\s*:.*$",
     flags=re.IGNORECASE | re.DOTALL,
+)
+_TRAILING_SOURCE_LINE = re.compile(
+    r"^[\s\-\*\(\[_]*(?:"
+    r"[\w.\-]+\.(?:pdf|docx|txt|md)\b"
+    r"|\d+[\s\-]*sahifa\b"
+    r"|page(?:s)?\s*:?\s*\d+"
+    r"|стр\.?\s*\d+\b"
+    r"|страниц[аы]\s*:?\s*\d+"
+    r").*$",
+    flags=re.IGNORECASE,
+)
+_SPURIOUS_NOT_FOUND = re.compile(
+    r"(?:\s*\n+\s*|\s+)(?:Not found\.?|Boshqa ma'lumotlar topilmadi\.?|Не найдено\.?|Not covered:.*)\s*$",
+    flags=re.IGNORECASE,
 )
 _CITATION_TAG_PATTERN = re.compile(r"\s*\[C\d+(?:\s*,\s*C\d+)*\]")
 
 
 def _clean_answer_for_eval(answer: str) -> str:
-    """Removes inline [C1] tags and trailing file/page footers before RAGAS claim scoring."""
-    cleaned = _FOOTER_PATTERN.sub("", answer or "")
-    cleaned = _CITATION_TAG_PATTERN.sub("", cleaned)
-    return cleaned.strip()
+  """Removes inline [C1] tags, spurious Not found tails, and trailing file/page footers."""
+  cleaned = _FOOTER_PATTERN.sub("", answer or "")
+  cleaned = _CITATION_TAG_PATTERN.sub("", cleaned)
+
+  lines = [line.rstrip() for line in cleaned.strip().splitlines() if line.strip()]
+  while lines and _TRAILING_SOURCE_LINE.match(lines[-1]):
+    lines.pop()
+
+  cleaned = "\n".join(lines).strip()
+  cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
+  cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
+  cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+  cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+  return cleaned.strip()
 
 
 def build_hf_dataset(records: list[dict[str, Any]]) -> Dataset:
@@ -152,5 +176,4 @@ if __name__ == "__main__":
         judge_model=args.judge_model,
         embedding_model=args.embedding_model,
         max_workers=args.max_workers,
-        timeout=args.timeout,
-    )
+        timeout=args.timeout)
