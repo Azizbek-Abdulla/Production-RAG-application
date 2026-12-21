@@ -4,6 +4,7 @@ from pathlib import Path
 from agent.graph import run_agent
 from app.schemas import (
     CandidateItem,
+    CitationItem,
     DocumentResponse,
     HistoryResponse,
     MessageResponse,
@@ -15,13 +16,47 @@ from rag.chunker import chunk_document
 from rag.embeddings import embed_texts, get_embedder
 
 
-def create_session_message(query: str, session_id: str) -> MessageResponse:
-    """Runs the LangGraph agent for a session and formats the response."""
-    result = run_agent(query=query, session_id=session_id)
-    answer = result["answer"]
+def _extract_cited_indices(answer: str) -> list[int]:
+    """Extracts unique 1-based [C1], [C2] citation indices in order of appearance."""
+    seen: set[int] = set()
+    ordered: list[int] = []
+    for match in re.findall(r"\[C([\d,\sC]+)\]", answer):
+        for num in re.findall(r"\d+", match):
+            idx = int(num)
+            if idx not in seen:
+                seen.add(idx)
+                ordered.append(idx)
+    return ordered
 
-    # Find all 1-based [C1], [C2] citations actually referenced by the LLM
-    cited_indices = {int(m) for m in re.findall(r"\[C(\d+)\]", answer)}
+
+_CITATION_TAG_RE = re.compile(r"\s*\[C\d+(?:\s*,\s*C?\d+)*\]")
+
+def create_session_message(query: str, session_id: str) -> MessageResponse:
+    """Runs the LangGraph agent for a session and returns separated answer + citation metadata."""
+    result = run_agent(query=query, session_id=session_id)
+    raw_answer = result["answer"]
+
+    raw_sources = result.get("sources", [])
+    cited_indices = _extract_cited_indices(raw_answer)
+    cited_set = set(cited_indices)
+
+    clean_answer = _CITATION_TAG_RE.sub("", raw_answer)
+    clean_answer = re.sub(r"\s+([.,;:!?])", r"\1", clean_answer).strip()
+
+    citations: list[CitationItem] = []
+    for idx in cited_indices:
+        if 1 <= idx <= len(raw_sources):
+            src = raw_sources[idx - 1]
+            citations.append(
+                CitationItem(
+                    marker=f"C{idx}",
+                    chunk_id=src.get("chunk_id"),
+                    source=Path(src.get("source", "unknown")).name,
+                    page=src.get("page"),
+                    score=src.get("rerank_score") or src.get("score"),
+                    snippet=str(src.get("text", "")),
+                )
+            )
 
     sources = [
         SourceItem(
@@ -30,7 +65,7 @@ def create_session_message(query: str, session_id: str) -> MessageResponse:
             score=src.get("rerank_score") or src.get("score"),
             text=src.get("text", ""),
         )
-        for src in result.get("sources", [])
+        for src in raw_sources
     ]
 
     candidates = [
@@ -40,7 +75,7 @@ def create_session_message(query: str, session_id: str) -> MessageResponse:
             rrf_score=cand.get("rrf_score"),
             rerank_score=cand.get("rerank_score"),
             passed_rerank=bool(cand.get("passed_rerank", False)),
-            used_in_answer=(idx in cited_indices),
+            used_in_answer=(idx in cited_set),
             text=cand.get("text", ""),
         )
         for idx, cand in enumerate(result.get("candidates", []), start=1)
@@ -48,7 +83,8 @@ def create_session_message(query: str, session_id: str) -> MessageResponse:
 
     return MessageResponse(
         session_id=session_id,
-        answer=answer,
+        answer=clean_answer,
+        citations=citations,
         sources=sources,
         candidates=candidates,
         intent=result.get("intent", "direct"),
