@@ -25,13 +25,17 @@ logger = get_logger(__name__)
 @lru_cache(maxsize=1)
 def get_qdrant_client() -> QdrantClient:
     """
-    Creates a Qdrant client from settings. Call this once and reuse this client
-    rather than creating a new one per request.
+    Creates a Qdrant client from settings (works for both local and Qdrant Cloud).
     """
     logger.info("connecting to Qdrant", url=settings.qdrant_url)
 
-    client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key,
-                          check_compatibility=False)
+    client = QdrantClient(
+        url=settings.qdrant_url,
+        api_key=settings.qdrant_api_key,
+        timeout=30.0,
+        prefer_grpc=False,
+        check_compatibility=False,
+    )
 
     return client
 

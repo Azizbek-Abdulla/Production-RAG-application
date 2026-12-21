@@ -1,11 +1,14 @@
 import os
 import shutil
 import tempfile
+import threading
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from langfuse import get_client
 
@@ -21,9 +24,33 @@ from app.services import (
 )
 from database.vector_store import get_qdrant_client
 
+DEMO_PDF_PATH = Path("data/demo_sample.pdf")
+MAX_GUEST_QUERIES = 5
+guest_query_counts: dict[str, int] = defaultdict(int)
+upload_semaphore = threading.Semaphore(2)
+
+
+def check_guest_quota(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    guest_id = request.headers.get("X-Guest-Id", client_ip)
+    key = f"{client_ip}:{guest_id}"
+    if guest_query_counts[key] >= MAX_GUEST_QUERIES:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Guest demo limit (5 queries) reached. Please contact Azizbek Abdulla for full API access.",
+        )
+    guest_query_counts[key] += 1
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        if DEMO_PDF_PATH.exists():
+            collections = get_qdrant_client().get_collections().collections
+            if not collections:
+                ingest_document(file_path=DEMO_PDF_PATH, filename=DEMO_PDF_PATH.name)
+    except Exception:
+        pass
     yield
     if settings.LANGFUSE_SECRET_KEY and settings.LANGFUSE_PUBLIC_KEY:
         get_client().flush()
@@ -36,10 +63,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 router = APIRouter(
     prefix="/api/v1",
     dependencies=[Depends(verify_api_key)],
 )
+
+
+@app.get("/", include_in_schema=False)
+def serve_home():
+    return FileResponse("ui/index.html")
 
 
 @app.get("/health", status_code=status.HTTP_200_OK)
@@ -52,14 +85,17 @@ def return_health():
     return {"status": "healthy", "qdrant": qdrant_status}
 
 
-@router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
-def documents(file: UploadFile = File(...)):
+def _handle_pdf_upload(file: UploadFile) -> DocumentResponse:
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Only PDF files are supported.",
         )
-
+    if not upload_semaphore.acquire(blocking=False):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server busy indexing another PDF. Please try again in a few seconds.",
+        )
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
@@ -67,8 +103,14 @@ def documents(file: UploadFile = File(...)):
             tmp_path = tmp.name
         return ingest_document(file_path=Path(tmp_path), filename=file.filename)
     finally:
+        upload_semaphore.release()
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+
+@router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
+def documents(file: UploadFile = File(...)):
+    return _handle_pdf_upload(file)
 
 
 @router.post(
@@ -99,5 +141,33 @@ def list_all_sessions():
     return {"sessions": get_all_sessions()}
 
 
+demo_router = APIRouter(prefix="/api/demo", tags=["Public Demo"])
+
+
+@demo_router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
+def demo_upload_document(request: Request, file: UploadFile = File(...)):
+    check_guest_quota(request)
+    return _handle_pdf_upload(file)
+
+@demo_router.get("/documents", status_code=status.HTTP_200_OK)
+def demo_list_documents():
+    """ Return the pre-indexed demo document (plus any uploaded session docs if tracked in your DB)"""
+    docs = []
+    if DEMO_PDF_PATH.exists():
+        docs.append({"filename": DEMO_PDF_PATH.name})
+    return {"documents": docs}
+
+
+@demo_router.post(
+    "/sessions/{session_id}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def demo_create_message(session_id: str, body: MessageCreateRequest, request: Request):
+    check_guest_quota(request)
+    return create_session_message(query=body.query, session_id=session_id)
+
+
 app.include_router(router=router)
+app.include_router(router=demo_router)
 app.mount("/ui", StaticFiles(directory="ui", html=True), name="ui")
