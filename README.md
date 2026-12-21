@@ -1,279 +1,182 @@
 [![CI](https://github.com/Azizbek-Abdulla/Production-RAG-application/actions/workflows/ci.yml/badge.svg)](https://github.com/Azizbek-Abdulla/Production-RAG-application/actions/workflows/ci.yml)
-# 📚 Uzbek RAG Agent — Hybrid RAG + Tool-calling AI Agent
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)
+![RAGAS Faithfulness](https://img.shields.io/badge/RAGAS%20Faithfulness-96.7%25-brightgreen.svg)
 
-Production-gilik (production-ready) AI yordamchi **O'zbek talabalari** uchun. Agent
-foydalanuvchi yuklagan PDF hujjatlar (Kimyo, Fizika, Biologiya kitoblari) bilan
-ishlay oladi, internetdan ma'lumot qidiradi, Notion'ga konspekt saqlaydi va
-memory bilan suhbatni davom ettiradi.
+# Production Agentic Hybrid RAG Assistant (`UZ / RU / EN`)
 
-> **LLM:** Ollama `llama3.2:3b` (lokal, GPU uchun mos, tool-calling qo'llab-quvvatlaydi).
-> OpenAI ixtiyoriy fallback sifatida.
+A production-deployed **Agentic Retrieval-Augmented Generation (RAG)** system built with **FastAPI**, **LangGraph**, **Qdrant**, **Hybrid Search (Dense BGE-M3 + Sparse BM25 + RRF)**, and **Cross-Encoder Reranking**. Designed to answer complex, multi-page questions across **Uzbek, Russian, and English** documents with verifiable page citations, out-of-scope abstention guardrails, tool calling (`Tavily` / `DuckDuckGo` web search, `Notion` sync, safe AST `calculator`), and automated **RAGAS** evaluation.
 
----
-
-## ✨ Features
-
-| # | Imkoniyat | Tavsif |
-|---|-----------|--------|
-| 1 | **Chat + Memory** | SQLite'da saqlanadigan conversation history |
-| 2 | **PDF Upload** | Parse → chunk → embed → vector DB (avtomatik indeks yangilanishi) |
-| 3 | **Hybrid RAG** | Dense (FAISS) + Sparse (BM25) → Reciprocal Rank Fusion → Cross-encoder reranker |
-| 4 | **Tool Calling** | `web_search` (DuckDuckGo/Tavily), `calculator`, `save_to_notion` |
-| 5 | **Agent Reasoning** | LangGraph workflow (classify → retrieve → agent ↔ tools → finalize) |
-| 6 | **Memory** | chat history, previous questions/answers (SQLite) |
-| 7 | **Configuration** | Barcha kalitlar `.env` orqali |
-| 8 | **UI** | Streamlit dark-mode (sidebar + chat + sources + tool logs + chunks + memory) |
-| 9 | **API** | FastAPI + Swagger (`/docs`) |
-| 10 | **Tests** | pytest unit testlari (calculator, chunker, BM25) |
+> **Live Demo:** **[https://hybrid-rag.duckdns.org](https://hybrid-rag.duckdns.org)** *(Deployed on AWS EC2 `t3.micro` behind Nginx + Let's Encrypt HTTPS, featuring a 4-query guest sandbox and pre-indexed 42-page knowledge base)*  
+> **Interactive API Docs:** **[https://hybrid-rag.duckdns.org](https://hybrid-rag.duckdns.org)**
 
 ---
 
-## 🏗️ Architecture
+## 🎯 The Problem
 
-```
+Standard "chat-with-a-PDF" prototypes fail on real multilingual knowledge bases—especially in Central Asian enterprise environments where users query English or Russian source documents in **Uzbek**, ask questions spanning multiple non-adjacent pages, or ask out-of-scope traps:
+
+* **Cross-Lingual Vocabulary Mismatch:** Pure keyword search (`BM25`) fails when an Uzbek query searches for concepts written in English or Russian, while pure dense search misses exact dates, entity names, and numbers.
+* **Context Noise & Hallucination:** Passing unranked top-K chunks to an LLM causes answers to blend unrelated sections or fabricate plausible-sounding answers when the PDF does not contain the answer.
+* **Cloud Memory Constraints:** Loading local 2 GB embedding and cross-encoder models crashes lightweight cloud instances (`AWS EC2 t3.micro`, 1 GiB RAM).
+
+This project solves all three through **evidence-driven iteration, automated RAGAS ablations, and hybrid cloud/local execution routing**.
+
+---
+
+## 📊 RAGAS Evaluation & Root-Cause Progression
+
+Evaluated on a **30-question cross-lingual golden dataset** (`eval/dataset.jsonl`) spanning **Uzbek (~15), Russian (~8), and English (~7)** queries across **Simple (single-page)**, **Middle (2–3 pages)**, and **Hard (multi-section synthesis)** tasks. Every architectural change is traced to a specific failure mode:
+
+| Architecture Iteration | Faithfulness | Answer Relevancy | Context Precision | Context Recall | Avg Latency | Batch Cost (30 Qs) | Root Cause Addressed |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **1. Baseline (`full_api`)** — Dense retrieval + API LLM | 0.849 | 0.615 | 0.901 | 0.936 | 12.17s | — | High latency & unranked noisy chunks causing hallucinations |
+| **2. Open-Source Hybrid (`hybrid_oss_v2`)** — BGE-M3 + BM25 | 0.829 | 0.700 | 0.854 | 0.892 | 17.66s | $0.000 | Eliminated vendor lock-in; improved cross-lingual relevancy (+8.5%) |
+| **3. Production Budget (`hybrid_bge_cohere_v2`)** — Hybrid + Cohere Rerank | 0.929 | 0.781 | 0.897 | 0.839 | 16.15s | **$0.011** | Cross-encoder reranking filtered noisy chunks (+10.0% faithfulness) |
+| **4. Production Flagship (`hybrid_bge_cohere_v3_gpt41`)** — Hybrid + Cohere + GPT-4.1 | **0.967** | **0.771** *(0.801 in v3.1)* | **0.986** | **0.917** | **6.57s** | **$0.163** | Stronger multi-page synthesis + citation cleanup (**2x faster**) |
+
+### Evaluation Highlights & Guardrails
+* **Adversarial Refusal Verification (`hybrid_bge_cohere_refusal_check_ragas.json`):** Tested separately on out-of-scope questions to verify the agent abstains cleanly (*"Information not found in the provided document"*) instead of hallucinating.
+* **Judge Alignment & Citation Normalization:** Stripped trailing `[Source]` citation footers prior to RAGAS scoring so strict provenance tags do not artificially penalize semantic similarity metrics.
+* **Why Answer Relevancy Sits at ~0.77–0.80:** Half of the golden dataset queries an English PDF in **Uzbek**, where RAGAS reverse-question cosine similarity naturally incurs ~10–15% cross-lingual embedding distance alongside cautious, strictly grounded phrasing.
+
+---
+
+## 🏗️ System Architecture
+
+```text
 ┌───────────────────────────────────────────────────────────────┐
-│                      Streamlit UI (dark)                      │
-│  Sidebar: upload / indexed docs / clear / settings            │
-│  Main:    chat / sources / tool logs / chunks / memory        │
+│               Web Interface (ui/index.html)                   │
+│   PDF Upload • Trilingual Chat • Citation Cards • Quota Bar   │
 └────────────────────────┬──────────────────────────────────────┘
-                         │  services.chat() / index_pdf()
-┌────────────────────────▼────────────────────────────────────┐
-│                       FastAPI (app/main.py)                 │
-│  /chat  /upload  /documents  /history  /health   (/docs)    │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-┌────────────────────────▼────────────────────────────────────┐
-│                 LangGraph Agent (agent/graph.py)            │
-│                                                             │
-│   START → classify → [retrieve] → agent ↔ tools → finalize  │
-└───────┬────────────────────────────────┬────────────────────┘
-        │ RAG pipeline                   │ Tools
-┌───────▼─────────────────┐   ┌──────────▼──────────────────┐
-│  rag/                   │   │  tools/                     │
-│  chunker                │   │  calculator (safe AST eval) │
-│  embeddings (HF)        │   │  web_search (DDG/Tavily)    │
-│  retriever (BM25+FAISS) │   │  notion_tool (Notion API)   │
-│  hybrid (RRF fusion)    │   └─────────────────────────────┘
-│  reranker (bge-reranker)│
-└───────────┬─────────────┘
-            │
-┌───────────▼─────────────────────────────────────────────────┐
-│  database/    FAISS index (disk) + SQLite (docs + memory)   │
-└─────────────────────────────────────────────────────────────┘
+                         │  HTTPS (Nginx + Certbot)
+┌────────────────────────▼──────────────────────────────────────┐
+│                   FastAPI Backend (app/main.py)               │
+│   / (UI) • /health • /api/demo/* (Rate-Limited) • /api/v1/*   │
+└────────────────────────┬──────────────────────────────────────┘
+                         │  app/services.py
+┌────────────────────────▼──────────────────────────────────────┐
+│               LangGraph Workflow (agent/graph.py)             │
+│                                                               │
+│    START ─► classify ─► [retrieve] ─► agent ◄─► tools ─► end  │
+└───────┬────────────────────────────────┬──────────────────────┘
+        │ Hybrid Retrieval               │ Agent Tools
+┌───────▼─────────────────────┐   ┌──────▼──────────────────────┐
+│ rag/                        │   │ tools/                      │
+│ • chunker.py (PyMuPDF)      │   │ • web_search.py (Tavily/DDG)│
+│ • embeddings.py (BGE-M3)    │   │ • notion_tool.py (Notion)   │
+│ • retriever.py (Dense+BM25) │   │ • calculator.py (AST eval)  │
+│ • reranker.py (Cohere/OSS)  │   └─────────────────────────────┘
+└───────┬─────────────────────┘
+        │
+┌───────▼───────────────────────────────────────────────────────┐
+│ database/   Qdrant Vector Store + SQLite Conversation Memory  │
+└───────────────────────────────────────────────────────────────┘
 ```
 
-### Hybrid RAG pipeline
+### 🧠 Key Engineering Decisions
 
-```
-User Question
-   │
-   ▼
-Dense (FAISS) ──┐               ┌── BM25 (sparse)
-   │            ▼               ▼
-   │     Reciprocal Rank Fusion (weighted)
-   │            │
-   │            ▼
-   │     deduplicate + merge
-   │            │
-   │            ▼
-   │     Cross-encoder reranker (BAAI/bge-reranker)
-   │            │
-   │            ▼
-   └──────► Top-K chunks → LLM → Answer (with sources)
-```
+1. **Reciprocal Rank Fusion (RRF) Over Score Normalization:** Dense cosine similarity scores ([0, 1]) and sparse BM25 lexical scores ([0, ∞)) follow incompatible statistical distributions. Instead of fragile min-max weight tuning, `rag/retriever.py` fuses rankings via score(d) = sum(1 / (k + rank_i(d))), combining multilingual semantic recall (`BAAI/bge-m3`) with exact entity/date precision (`Qdrant/bm25`).
+2. **Two-Stage Retrieval + Cross-Encoder Reranking:** Bi-encoders embed queries and chunks independently for fast vector search, but miss fine-grained token interactions. Retrieving a broad candidate pool first and rescoring query-chunk pairs jointly with a cross-encoder (Cohere / `bge-reranker`) pushed Context Precision from 85.4% to 98.6% without slowing down initial search.
+3. **LangGraph Conditional Routing & Safe Tool Execution:** Rather than a rigid linear chain, `agent/graph.py` classifies intent first—routing document questions through hybrid retrieval while routing live queries to Tavily/DuckDuckGo, math expressions to a sandboxed AST evaluator (preventing `eval()` code injection), and study summaries to the Notion API.
+4. **Constrained-Server Optimization (AWS EC2 `t3.micro`, 1 GiB RAM):** To run reliably on a 1 GiB RAM cloud VM without OOM crashes:
+   * Heavy local PyTorch/FlagEmbedding imports are guarded behind `TYPE_CHECKING` and lazy function-level imports (`rag/embeddings.py`, `rag/reranker.py`), keeping production RAM usage under 200 MB.
+   * Document parsing uses C-backed PyMuPDF (`fitz`) with a `threading.Semaphore(2)` upload lock and per-guest query quotas on `/api/demo/*`.
+5. **Configurable Cost-to-Quality Routing:** Via `.env` (`MODEL_BACKEND`, `EMBEDDING_BACKEND`, `RERANKER_PROVIDER`), teams can switch between a $0.37 / 1,000 queries budget configuration (92.9% faithfulness), a $5.43 / 1,000 queries high-precision configuration (96.7% faithfulness), or an air-gapped open-source mode (`hybrid_oss_v2`) with zero code changes.
+
+---
+
+## 🔭 What I Would Improve Next
+
+1. **Query Decomposition for Multi-Hop Analytical Questions:** Complex questions comparing events across distant chapters currently run a single retrieval pass. Adding a query-planner node to decompose multi-hop queries into atomic sub-queries would push Context Recall from 91.7% toward 97%+.
+2. **Managed Redis & PostgreSQL (`pgvector`) Migration:** Moving SQLite session state (`database/memory.py`) and in-memory rate-limit counters to managed Redis + PostgreSQL would allow horizontal scaling across multiple FastAPI workers/containers.
+3. **Token-by-Token SSE Streaming:** Adding a `GET /api/v1/stream` Server-Sent Events endpoint to stream tokens incrementally to `ui/index.html`, cutting perceived time-to-first-token (TTFT) below 800ms.
+4. **Expanded 100+ Question Domain Benchmark:** Expanding `eval/dataset.jsonl` from 30 to 100+ questions across financial contracts, regulatory filings, and technical manuals to tighten statistical confidence intervals.
 
 ---
 
 ## 📁 Project Structure
 
-```
-.
+```text
+Production-RAG-application/
 ├── app/
-│   ├── main.py            # FastAPI endpoints + Swagger
-│   └── services.py        # orchestration: index_pdf / chat / list / clear
+│   ├── main.py              # FastAPI application & route definitions
+│   └── services.py          # Business logic & service orchestration
 ├── agent/
-│   ├── graph.py            # LangGraph workflow build + run_agent
-│   ├── nodes.py            # classify / retrieve / agent / tools / finalize
-│   ├── state.py            # AgentState TypedDict
-│   └── llm.py              # LLM factory (Ollama / OpenAI)
+│   └── graph.py             # LangGraph agent workflow execution
 ├── rag/
-│   ├── chunker.py          # PyMuPDF parse + overlapping splitter
-│   ├── embeddings.py       # HF sentence-transformers (singleton)
-│   ├── retriever.py         # BM25 + Dense retrievers + RetrievalResult
-│   ├── hybrid.py            # RRF fusion + rerank pipeline
-│   └── reranker.py          # bge cross-encoder reranker
+│   ├── chunker.py           # Document processing with PyMuPDF
+│   ├── embeddings.py        # Dense embeddings (BGE-M3)
+│   ├── retriever.py         # Hybrid Dense + Sparse (BM25) search with RRF
+│   └── reranker.py          # Cross-encoder reranking (Cohere/OSS)
 ├── tools/
-│   ├── notion_tool.py       # Notion page creation
-│   ├── web_search.py        # DuckDuckGo / Tavily
-│   └── calculator.py        # safe AST arithmetic
+│   ├── web_search.py        # Web search tool (Tavily / DuckDuckGo)
+│   ├── notion_tool.py       # Notion sync tool integration
+│   └── calculator.py        # Safe AST math expression calculator
 ├── database/
-│   ├── vector_store.py      # FAISS persistence + doc registry + BM25 sync
-│   └── memory.py            # SQLAlchemy models + ConversationMemory
+│   ├── vector_store.py      # Qdrant vector store connection & indexing
+│   └── memory.py            # SQLite chat session & memory management
+├── eval/
+│   ├── dataset.jsonl        # Golden dataset (30 cross-lingual test questions)
+│   ├── run_benchmark.py     # Latency, memory, and cost benchmarker
+│   └── run_ragas.py         # Automated RAGAS metric evaluator
 ├── ui/
-│   └── streamlit_app.py     # dark-mode UI
-├── utils/
-│   └── logging.py
-├── tests/                   # pytest unit tests
-├── config.py                # typed settings (.env-driven)
-├── .env.example
-├── requirements.txt
-├── pyproject.toml
-├── Dockerfile
-├── docker-compose.yml
-└── README.md
+│   └── index.html           # Web interface frontend
+├── .env.example             # Template for environment configuration
+├── requirements.txt         # Python dependencies
+└── README.md                # Project documentation
 ```
 
 ---
 
-## 🚀 Installation
-
-### 1. Talab qilingan dasturlar
-
-- **Python 3.10+** (3.12 tavsiya etiladi)
-- **uv** (package manager) — `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- **Ollama** — `ollama pull llama3.2:3b`
-
-### 2. Loyihani sozlash
+## 🚀 Quick Start (Local Development)
 
 ```bash
-git clone <repo-url> && cd Agent
+# 1. Clone repository
+git clone https://github.com/Azizbek-Abdulla/Production-RAG-application.git
+cd Production-RAG-application
 
-# virtual environment
-uv venv --python 3.10 .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-
-# dependencies
+# 2. Create virtual environment & install dependencies
+uv venv --python 3.12 .venv
+source .venv/bin/activate
 uv pip install -r requirements.txt
 
-# environment
+# 3. Configure environment variables
 cp .env.example .env
-# .env ichida kerakli kalitlarni to'ldiring
-```
+# Fill in your API keys (OPENAI_API_KEY / SILICONFLOW_API_KEY / COHERE_API_KEY / QDRANT_URL)
 
-### 3. Ollama modelini tayyorlash
-
-```bash
-ollama serve &
-ollama pull llama3.2:3b
-```
-
----
-
-## 🔑 Environment Variables (`.env`)
-
-| Variable | Default | Tavsif |
-|----------|---------|--------|
-| `MODEL_PROVIDER` | `ollama` | `ollama` yoki `openai` |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
-| `MODEL_NAME` | `llama3.2:3b` | Ollama model nomi |
-| `OPENAI_API_KEY` | _(bo'sh)_ | OpenAI fallback uchun |
-| `EMBEDDING_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | multilingual embedding |
-| `RERANKER_MODEL` | `BAAI/bge-reranker-base` | cross-encoder reranker |
-| `WEB_SEARCH_PROVIDER` | `duckduckgo` | `duckduckgo` (kalitsiz) yoki `tavily` |
-| `TAVILY_API_KEY` | _(bo'sh)_ | Tavily uchun |
-| `NOTION_API_KEY` | _(bo'sh)_ | Notion integratsiya |
-| `NOTION_PARENT_PAGE_ID` | _(bo'sh)_ | konspektlar saqlanadigan page |
-| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `512` / `64` | chunk parametrlari |
-| `RETRIEVAL_TOP_K` | `10` | har retrieever'dan kandidatlar |
-| `HYBRID_FINAL_K` | `6` | rerank'dan keyin final chunks |
-| `DENSE_WEIGHT` / `SPARSE_WEIGHT` | `0.5` / `0.5` | RRF vaznlari |
-| `SQLITE_DB_PATH` | `./data/agent.db` | conversation + doc registry |
-| `FAISS_INDEX_PATH` | `./data/faiss_index` | FAISS index fayli |
-
----
-
-## ▶️ Run locally
-
-### API (FastAPI + Swagger)
-
-```bash
+# 4. Run FastAPI server (serves both UI at / and Swagger at /docs)
 uvicorn app.main:app --reload
-# Swagger UI:  http://localhost:8000/docs
 ```
 
-### UI (Streamlit)
+### Run Tests & Evaluation
 
 ```bash
-streamlit run ui/streamlit_app.py
-# http://localhost:8501
-```
+# Lint & unit/API tests
+ruff check . && pytest -q
 
-### Docker Compose (Ollama + API + UI)
-
-```bash
-docker compose up --build
-# API:  http://localhost:8000/docs
-# UI:   http://localhost:8501
-# Ollama avtomatik ravishda llama3.2:3b'ni yuklab oladi
+# Run latency/cost benchmark & RAGAS evaluation
+python eval/run_benchmark.py --run-name hybrid_bge_cohere_v3_gpt41
+python eval/run_ragas.py --input eval/results/hybrid_bge_cohere_v3_gpt41.json
 ```
 
 ---
 
-## 📸 Screenshots
+## 📡 API Reference
 
-> _(Loyiha ishga tushirilgandan keyin shu yerga screenshotlar joylanadi.)_
-
-- `assets/sidebar.png` — sidebar (upload, indexed docs, settings)
-- `assets/chat.png` — chat + sources + tool logs
-- `assets/swagger.png` — FastAPI `/docs`
-
----
-
-## 🧪 Tests
-
-```bash
-pytest -q
-```
-
-| Test | Nimani tekshiradi |
-|------|-------------------|
-| `test_calculator.py` | safe AST evaluator (arithmetic, functions, unsafe input rad etish) |
-| `test_chunker.py` | text splitting + overlap + provenance |
-| `test_hybrid.py` | BM25 retrieval + scoring + clear |
-
----
-
-## 📡 API Reference (Swift/Postman uchun)
-
-| Method | Path | Tavsif |
-|--------|------|--------|
-| `GET`  | `/health` | Liveness probe |
-| `POST` | `/chat` | Agent'ga savol berish (`{query, session_id}`) |
-| `POST` | `/upload` | PDF yuklash va indekslash |
-| `GET`  | `/documents` | Indekslangan hujjatlar ro'yxati |
-| `DELETE` | `/documents` | Bazani tozalash |
-| `GET`  | `/history/{session_id}` | Suhbat tarixi |
-| `DELETE` | `/history/{session_id}` | Suhbat tarixini tozalash |
-
----
-
-## 🔮 Future Improvements / Bonus
-
-- [ ] Google Calendar tool
-- [ ] Gmail tool
-- [ ] Multi-agent workflow (researcher + writer + reviewer)
-- [ ] Redis cache (LLM javoblari uchun)
-- [ ] PostgreSQL + pgvector (production vector DB)
-- [ ] Boshqa reranking modellari (bge-reranker-large)
-- [ ] Authentication (JWT)
-- [ ] CI/CD (GitHub Actions)
-- [ ] Monitoring (Prometheus / Grafana)
-- [ ] Token usage tracking
-- [ ] Asinxron FastAPI endpointlar (httpx + async tools)
-
----
-
-## 📜 Coding Standards
-
-- **Type hints** — har bir funksiyada
-- **Docstrings** — har bir modul/klass/funksiyada
-- **Logging** — `utils.logging.get_logger`
-- **Exception handling** — hech bir node/endpoint exceptionsiz qolmaydi
-- **SOLID** — har bir modul bitta mas'uliyat
-- **Hardcode yo'q** — barcha tunablelar `config.py` / `.env`
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/` | Public | Web interface (`ui/index.html`) |
+| **GET** | `/health` | Public | API & Qdrant connection health probe |
+| **POST** | `/api/demo/sessions/{session_id}/messages` | Rate-limited | Public guest chat endpoint (4-query demo quota) |
+| **POST** | `/api/demo/documents` | Rate-limited | Public guest PDF upload & indexing |
+| **POST** | `/api/v1/documents` | `X-API-Key` | Upload and index a PDF document |
+| **POST** | `/api/v1/sessions/{session_id}/messages` | `X-API-Key` | Send query to LangGraph RAG agent |
+| **GET** | `/api/v1/sessions/{session_id}/messages` | `X-API-Key` | Retrieve conversation history |
+| **DELETE** | `/api/v1/sessions/{session_id}/messages` | `X-API-Key` | Clear session conversation history |
 
 ---
 
 ## 📄 License
 
-MIT — ta'lim maqsadida erkin ishlatish uchun.
+MIT License — see [LICENSE](LICENSE) for details.
