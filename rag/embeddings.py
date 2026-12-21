@@ -10,7 +10,6 @@ Usage:
 """
 
 from fastembed import SparseTextEmbedding
-from FlagEmbedding import BGEM3FlagModel
 from langchain_openai import OpenAIEmbeddings
 from qdrant_client.http import models as qmodels
 
@@ -44,9 +43,11 @@ def get_embedder():
     if _embedding_cache is not None:
         return _embedding_cache
 
-    backend = str(getattr(settings, "embedding_backend", "oss")).lower()
+    backend = str(getattr(settings, "embedding_backend", "api")).lower()
 
     if backend == "oss":
+        from FlagEmbedding import BGEM3FlagModel
+
         model_name = settings.oss_embedding_model
         logger.info("Loading embedding model", backend=backend, model=model_name)
         _embedding_cache = BGEM3FlagModel(model_name)
