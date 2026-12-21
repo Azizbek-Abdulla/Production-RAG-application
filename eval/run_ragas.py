@@ -27,7 +27,8 @@ RESULTS_DIR = EVAL_DIR / "results"
 
 _FOOTER_PATTERN = re.compile(
     r"\n+\s*(?:"
-    r"Real\s+source|Filename|Source(?:s)?|Manba(?:lar)?|Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?"
+    r"Real\s+source|Filename|Source(?:s)?|Manba(?:lar)?|"
+    r"Fayl(?: va sahifa| nomi)?|Foydalanilgan manbalar?"
     r"|Использованные источники|Источник|Файл(?: и страницы| и страница)?"
     r")\s*:.*$",
     flags=re.IGNORECASE | re.DOTALL,
@@ -43,27 +44,28 @@ _TRAILING_SOURCE_LINE = re.compile(
     flags=re.IGNORECASE,
 )
 _SPURIOUS_NOT_FOUND = re.compile(
-    r"(?:\s*\n+\s*|\s+)(?:Not found\.?|Boshqa ma'lumotlar topilmadi\.?|Не найдено\.?|Not covered:.*)\s*$",
+    r"(?:\s*\n+\s*|\s+)(?:Not found\.?|Boshqa ma'lumotlar topilmadi\.?|"
+    r"Не найдено\.?|Not covered:.*)\s*$",
     flags=re.IGNORECASE,
 )
 _CITATION_TAG_PATTERN = re.compile(r"\s*\[C\d+(?:\s*,\s*C\d+)*\]")
 
 
 def _clean_answer_for_eval(answer: str) -> str:
-  """Removes inline [C1] tags, spurious Not found tails, and trailing file/page footers."""
-  cleaned = _FOOTER_PATTERN.sub("", answer or "")
-  cleaned = _CITATION_TAG_PATTERN.sub("", cleaned)
+    """Removes inline [C1] tags, spurious Not found tails, and trailing file/page footers."""
+    cleaned = _FOOTER_PATTERN.sub("", answer or "")
+    cleaned = _CITATION_TAG_PATTERN.sub("", cleaned)
 
-  lines = [line.rstrip() for line in cleaned.strip().splitlines() if line.strip()]
-  while lines and _TRAILING_SOURCE_LINE.match(lines[-1]):
-    lines.pop()
+    lines = [line.rstrip() for line in cleaned.strip().splitlines() if line.strip()]
+    while lines and _TRAILING_SOURCE_LINE.match(lines[-1]):
+        lines.pop()
 
-  cleaned = "\n".join(lines).strip()
-  cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
-  cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
-  cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
-  cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
-  return cleaned.strip()
+    cleaned = "\n".join(lines).strip()
+    cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
+    cleaned = _SPURIOUS_NOT_FOUND.sub("", cleaned).strip()
+    cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned.strip()
 
 
 def build_hf_dataset(records: list[dict[str, Any]]) -> Dataset:
@@ -176,4 +178,5 @@ if __name__ == "__main__":
         judge_model=args.judge_model,
         embedding_model=args.embedding_model,
         max_workers=args.max_workers,
-        timeout=args.timeout)
+        timeout=args.timeout,
+    )

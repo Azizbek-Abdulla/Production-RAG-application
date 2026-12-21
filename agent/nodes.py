@@ -58,9 +58,7 @@ def classify_node(state: AgentState) -> dict:
     return {"intent": intent}
 
 
-def _expand_queries(
-    last_message: str, history: str, target_lang: str = "English"
-) -> list[str]:
+def _expand_queries(last_message: str, history: str, target_lang: str = "English") -> list[str]:
     model = get_base_llm()
     resp = model.invoke(
         [
@@ -82,14 +80,10 @@ def _expand_queries(
                     "no bullets, no extra languages."
                 )
             ),
-            HumanMessage(
-                content=f"History:\n{history}\n\nLatest question: {last_message}"
-            ),
+            HumanMessage(content=f"History:\n{history}\n\nLatest question: {last_message}"),
         ]
     )
-    queries = [
-        line.strip() for line in str(resp.content).splitlines() if line.strip()
-    ]
+    queries = [line.strip() for line in str(resp.content).splitlines() if line.strip()]
     return queries[:3] if queries else [last_message]
 
 

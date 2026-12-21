@@ -44,4 +44,5 @@ ruff
 
 # --- Observability and evalution ---
 langfuse
-ragas
+ragaspymupdf
+python-multipart

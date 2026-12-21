@@ -61,9 +61,7 @@ def ensure_collection(client: QdrantClient) -> None:
                 size=settings.embedding_dim, distance=qmodels.Distance.COSINE
             )
         },
-        sparse_vectors_config={
-            "sparse": qmodels.SparseVectorParams(modifier=qmodels.Modifier.IDF)
-        },
+        sparse_vectors_config={"sparse": qmodels.SparseVectorParams(modifier=qmodels.Modifier.IDF)},
     )
 
 
@@ -131,6 +129,7 @@ def _format_matches(points):
         for r in points
         if r.payload
     ]
+
 
 def search(
     client: QdrantClient,

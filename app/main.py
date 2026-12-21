@@ -6,7 +6,17 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,8 +47,10 @@ def check_guest_quota(request: Request) -> None:
     if guest_query_counts[key] >= MAX_GUEST_QUERIES:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Guest demo limit (5 queries) reached. Please contact Azizbek Abdulla for full API access.",
-        )
+            detail=(
+                "Guest demo limit (5 queries) reached. "
+                "Please contact Azizbek Abdulla for full API access."
+                ))
     guest_query_counts[key] += 1
 
 
@@ -144,14 +156,16 @@ def list_all_sessions():
 demo_router = APIRouter(prefix="/api/demo", tags=["Public Demo"])
 
 
-@demo_router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
+@demo_router.post(
+    "/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED
+)
 def demo_upload_document(request: Request, file: UploadFile = File(...)):
     check_guest_quota(request)
     return _handle_pdf_upload(file)
 
 @demo_router.get("/documents", status_code=status.HTTP_200_OK)
 def demo_list_documents():
-    """ Return the pre-indexed demo document (plus any uploaded session docs if tracked in your DB)"""
+    """Return the pre-indexed demo document."""
     docs = []
     if DEMO_PDF_PATH.exists():
         docs.append({"filename": DEMO_PDF_PATH.name})

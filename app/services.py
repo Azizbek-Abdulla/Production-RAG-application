@@ -31,6 +31,7 @@ def _extract_cited_indices(answer: str) -> list[int]:
 
 _CITATION_TAG_RE = re.compile(r"\s*\[C\d+(?:\s*,\s*C?\d+)*\]")
 
+
 def create_session_message(query: str, session_id: str) -> MessageResponse:
     """Runs the LangGraph agent for a session and returns separated answer + citation metadata."""
     result = run_agent(query=query, session_id=session_id)

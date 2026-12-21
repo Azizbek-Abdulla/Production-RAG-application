@@ -47,7 +47,7 @@ def _deduplicate_chunks(chunks: list[dict], containment: float = 0.85) -> list[d
         tok = _tokens(text)
         if not tok:
             continue
-        for i, (k, kt) in enumerate(zip(kept, kept_tok)):
+        for i, (k, kt) in enumerate(zip(kept, kept_tok, strict=True)):
             if k.get("source") != c.get("source"):
                 continue
             if len(tok & kt) / min(len(tok), len(kt)) >= containment:
@@ -80,12 +80,8 @@ def expand_neighbors(
             collection_name=settings.qdrant_collection,
             scroll_filter=qm.Filter(
                 must=[
-                    qm.FieldCondition(
-                        key="source", match=qm.MatchValue(value=c["source"])
-                    ),
-                    qm.FieldCondition(
-                        key="chunk_id", match=qm.MatchAny(any=wanted)
-                    ),
+                    qm.FieldCondition(key="source", match=qm.MatchValue(value=c["source"])),
+                    qm.FieldCondition(key="chunk_id", match=qm.MatchAny(any=wanted)),
                 ]
             ),
             limit=6,
@@ -149,8 +145,7 @@ def rerank_candidates(
     ranked = expand_neighbors(get_qdrant_client(), ranked, top_n=3, max_extra=3)
 
     ranked_lookup = {
-        (c.get("source"), c.get("page"), c.get("text")): c.get("rerank_score")
-        for c in ranked
+        (c.get("source"), c.get("page"), c.get("text")): c.get("rerank_score") for c in ranked
     }
 
     annotated_candidates = []

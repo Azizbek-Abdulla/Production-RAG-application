@@ -121,11 +121,7 @@ def run_single_item(
 ) -> dict[str, Any]:
     """Execute one query against the RAG pipeline and capture outputs, latency, and token cost."""
     question: str = item["question"]
-    ground_truth: str = (
-        item.get("ground_truth_answer")
-        or item.get("ground_truth")
-        or ""
-    )
+    ground_truth: str = item.get("ground_truth_answer") or item.get("ground_truth") or ""
     language: str = item.get("language", "unknown")
     sample_id: str = str(item.get("id", ""))
     session_id = f"eval-{run_prefix}-{sample_id}-{uuid.uuid4().hex[:8]}"

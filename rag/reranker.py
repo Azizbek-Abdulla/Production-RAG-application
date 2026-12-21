@@ -141,11 +141,7 @@ def rerank(
         logger.warning("rerank function is called with empty list of chunks")
         return []
 
-    threshold = (
-        float(settings.rerank_threshold)
-        if min_score is None
-        else float(min_score)
-    )
+    threshold = float(settings.rerank_threshold) if min_score is None else float(min_score)
     provider = _get_provider()
     if provider == "oss":
         ranked = _rerank_oss(model, query, chunks, top_k, threshold)

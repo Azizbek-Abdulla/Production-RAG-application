@@ -32,7 +32,9 @@ class Settings(BaseSettings):
     llm_temperature: float = Field(default=0.0)
     qwen_model: str = Field(default="qwen3.8-flash")
     qwen_api_key: str | None = Field(default=None)
-    qwen_base_url: str = Field(default="https://ws-8awv3gcrq1yxa9em.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1")
+    qwen_base_url: str = Field(
+        default="https://ws-8awv3gcrq1yxa9em.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+    )
     qwen_enable_thinking: bool = Field(default=False)
     qwen_better_model: str = Field(default="qwen3.8-flash")
     siliconflow_api_key: str | None = None
@@ -85,6 +87,7 @@ class Settings(BaseSettings):
             os.environ.setdefault("LANGFUSE_PUBLIC_KEY", self.LANGFUSE_PUBLIC_KEY)
             os.environ.setdefault("LANGFUSE_SECRET_KEY", self.LANGFUSE_SECRET_KEY)
             os.environ.setdefault("LANGFUSE_BASE_URL", self.LANGFUSE_BASE_URL)
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -43,11 +43,13 @@ def test_search_hybrid_enabled_with_sparse(mock_settings, mock_embed_query, mock
 
     assert len(matches) == 1
     assert matches[0] == {
-        "text": "Chunk A",
-        "source": "doc.pdf",
-        "page": 3,
-        "score": 0.91,
+    "text": "Chunk A",
+    "source": "doc.pdf",
+    "page": 3,
+    "score": 0.91,
+    "chunk_id": None,
     }
+
 
     mock_client.query_points.assert_called_once()
     call_kwargs = mock_client.query_points.call_args.kwargs

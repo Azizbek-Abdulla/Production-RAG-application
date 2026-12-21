@@ -51,12 +51,8 @@ def get_embedder():
         logger.info("Loading embedding model", backend=backend, model=model_name)
         _embedding_cache = BGEM3FlagModel(model_name)
     elif backend == "siliconflow":
-        model_name = getattr(
-            settings, "siliconflow_embedding_model", "Qwen/Qwen3-Embedding-8B"
-        )
-        base_url = getattr(
-            settings, "siliconflow_base_url", "https://api.siliconflow.com/v1"
-        )
+        model_name = getattr(settings, "siliconflow_embedding_model", "Qwen/Qwen3-Embedding-8B")
+        base_url = getattr(settings, "siliconflow_base_url", "https://api.siliconflow.com/v1")
         api_key = settings.siliconflow_api_key
         dimensions = getattr(settings, "siliconflow_embedding_dimensions", 1024)
 
@@ -84,9 +80,7 @@ def get_embedder():
     return _embedding_cache
 
 
-def embed_texts(
-    embedder, texts: list[str]
-) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
+def embed_texts(embedder, texts: list[str]) -> tuple[list[list[float]], list[qmodels.SparseVector]]:
     """
     Embeds a batch of texts and returns dense vectors and sparse vectors.
     """
