@@ -17,7 +17,6 @@ from typing import Any
 
 import cohere
 from cohere.errors import TooManyRequestsError
-from FlagEmbedding import FlagReranker
 from langfuse import observe
 
 from app.config import settings
@@ -34,6 +33,7 @@ def _get_provider() -> str:
 def get_reranker() -> Any:
     provider = _get_provider()
     if provider == "oss":
+        from FlagEmbedding import FlagReranker
         logger.info("Initializing OSS reranker: {}", settings.reranker_model)
         return FlagReranker(
             model_name_or_path=settings.reranker_model,
