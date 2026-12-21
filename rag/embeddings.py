@@ -1,5 +1,6 @@
 """
-Embedding generation using OpenAIEmbeddings (+ Qdrant/bm25) or BGEM3FlagModel.
+Embedding generation using OpenAIEmbeddings (OpenAI or SiliconFlow + Qdrant/bm25)
+or BGEM3FlagModel.
 
 Usage:
     from rag.embeddings import get_embedder, embed_texts
@@ -43,17 +44,39 @@ def get_embedder():
     if _embedding_cache is not None:
         return _embedding_cache
 
-    backend = getattr(settings, "embedding_backend", "oss")
-    model_name = (
-        settings.oss_embedding_model
-        if backend == "oss"
-        else settings.api_embedding_model
-    )
-    logger.info("Loading embedding model", backend=backend, model=model_name)
+    backend = str(getattr(settings, "embedding_backend", "oss")).lower()
 
     if backend == "oss":
+        model_name = settings.oss_embedding_model
+        logger.info("Loading embedding model", backend=backend, model=model_name)
         _embedding_cache = BGEM3FlagModel(model_name)
+    elif backend == "siliconflow":
+        model_name = getattr(
+            settings, "siliconflow_embedding_model", "Qwen/Qwen3-Embedding-8B"
+        )
+        base_url = getattr(
+            settings, "siliconflow_base_url", "https://api.siliconflow.com/v1"
+        )
+        api_key = settings.siliconflow_api_key
+        dimensions = getattr(settings, "siliconflow_embedding_dimensions", 1024)
+
+        logger.info(
+            "Loading embedding model",
+            backend=backend,
+            model=model_name,
+            dimensions=dimensions,
+        )
+        _embedding_cache = OpenAIEmbeddings(
+            model=model_name,
+            api_key=api_key,
+            base_url=base_url,
+            dimensions=dimensions,
+            check_embedding_ctx_length=False,
+        )
+        _get_bm25_embedder()
     else:
+        model_name = settings.api_embedding_model
+        logger.info("Loading embedding model", backend=backend, model=model_name)
         _embedding_cache = OpenAIEmbeddings(model=model_name)
         _get_bm25_embedder()
 
