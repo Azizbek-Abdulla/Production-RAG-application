@@ -10,10 +10,11 @@ Usage:
         reranker_model, "Kitob qachon yozilgan?", chunks, top_k=7
     )
 """
+from __future__ import annotations
 
 import time
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cohere
 from cohere.errors import TooManyRequestsError
@@ -21,6 +22,9 @@ from langfuse import observe
 
 from app.config import settings
 from utils.log import get_logger
+
+if TYPE_CHECKING:
+    from FlagEmbedding import FlagReranker
 
 logger = get_logger(__name__)
 
