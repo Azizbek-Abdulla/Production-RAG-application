@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from langchain_community.callbacks import get_openai_callback
+from langchain_core.callbacks import get_usage_metadata_callback
 
 from agent.graph import run_agent
 from agent.llm import get_base_llm, get_llm
@@ -116,8 +116,8 @@ def _percentile(values: list[float], pct: float) -> float:
 def run_single_item(
     item: dict[str, Any],
     run_prefix: str,
-    input_cost_per_1m: float = 0.0,
-    output_cost_per_1m: float = 0.0,
+    input_cost_per_1m: float = 2,
+    output_cost_per_1m: float = 8,
 ) -> dict[str, Any]:
     """Execute one query against the RAG pipeline and capture outputs, latency, and token cost."""
     question: str = item["question"]
@@ -131,7 +131,7 @@ def run_single_item(
     session_id = f"eval-{run_prefix}-{sample_id}-{uuid.uuid4().hex[:8]}"
 
     t0 = time.perf_counter()
-    with get_openai_callback() as cb:
+    with get_usage_metadata_callback() as cb:
         result = run_agent(query=question, session_id=session_id)
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
@@ -143,25 +143,23 @@ def run_single_item(
         src["text"] for src in sources if isinstance(src, dict) and src.get("text")
     ]
 
-    input_tokens = int(cb.prompt_tokens or 0)
-    output_tokens = int(cb.completion_tokens or 0)
+    input_tokens = 0
+    output_tokens = 0
+    for model_usage in (cb.usage_metadata or {}).values():
+        input_tokens += int(model_usage.get("input_tokens") or 0)
+        output_tokens += int(model_usage.get("output_tokens") or 0)
+
     if input_tokens == 0 and output_tokens == 0:
         input_tokens, output_tokens = _extract_usage_from_result(result)
 
     total_tokens = input_tokens + output_tokens
     tokens_per_sec = round(output_tokens / elapsed_s, 1) if output_tokens > 0 else None
 
-    if input_cost_per_1m > 0 or output_cost_per_1m > 0:
-        cost_usd = round(
-            (input_tokens / 1_000_000.0) * input_cost_per_1m
-            + (output_tokens / 1_000_000.0) * output_cost_per_1m,
-            6,
-        )
-    elif cb.total_cost and cb.total_cost > 0:
-        cost_usd = round(float(cb.total_cost), 6)
-    else:
-        cost_usd = 0.0
-
+    cost_usd = round(
+        (input_tokens / 1_000_000.0) * input_cost_per_1m
+        + (output_tokens / 1_000_000.0) * output_cost_per_1m,
+        6,
+    )
     return {
         "id": sample_id,
         "language": language,
@@ -185,8 +183,8 @@ def run_benchmark(
     reranker_provider: str | None,
     model_backend: str | None = None,
     model_name: str | None = None,
-    input_cost_per_1m: float = 0.0,
-    output_cost_per_1m: float = 0.0,
+    input_cost_per_1m: float = 2,
+    output_cost_per_1m: float = 8,
 ) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     apply_run_config(
