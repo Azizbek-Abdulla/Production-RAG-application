@@ -11,10 +11,12 @@ Usage:
     )
 """
 
+import time
 from functools import lru_cache
 from typing import Any
 
 import cohere
+from cohere.errors import TooManyRequestsError
 from FlagEmbedding import FlagReranker
 from langfuse import observe
 
@@ -38,7 +40,7 @@ def get_reranker() -> Any:
             use_fp16=True,
         )
     if provider in {"api", "cohere"}:
-        model_name = getattr(settings, "cohere_rerank_model", settings.reranker_model)
+        model_name = getattr(settings, "api_reranker_model", settings.reranker_model)
         logger.info("Initializing Cohere reranker: {}", model_name)
         return cohere.ClientV2(api_key=settings.cohere_api_key)
 
@@ -46,7 +48,11 @@ def get_reranker() -> Any:
 
 
 def _rerank_oss(
-    model: FlagReranker, query: str, chunks: list[dict], top_k: int
+    model: FlagReranker,
+    query: str,
+    chunks: list[dict],
+    top_k: int,
+    min_score: float,
 ) -> list[dict]:
     pairs = [[query, chunk["text"]] for chunk in chunks]
     scores = model.compute_score(sentence_pairs=pairs, normalize=True)
@@ -63,46 +69,88 @@ def _rerank_oss(
     return [
         {**chunk, "rerank_score": round(float(score), 4)}
         for score, chunk in scored
+        if float(score) >= min_score
     ]
 
 
 def _rerank_cohere(
-    client: cohere.ClientV2, query: str, chunks: list[dict], top_k: int
+    client: cohere.ClientV2,
+    query: str,
+    chunks: list[dict],
+    top_k: int,
+    min_score: float,
 ) -> list[dict]:
-    model_name = getattr(settings, "cohere_rerank_model", settings.reranker_model)
+    model_name = getattr(settings, "api_reranker_model", settings.reranker_model)
     docs = [chunk["text"] for chunk in chunks]
-    response = client.rerank(
-        model=model_name,
-        query=query,
-        documents=docs,
-        top_n=top_k,
-    )
+
+    response = None
+    for attempt in range(4):
+        try:
+            response = client.rerank(
+                model=model_name,
+                query=query,
+                documents=docs,
+                top_n=top_k,
+            )
+            break
+        except TooManyRequestsError:
+            if attempt == 3:
+                raise
+            wait_s = 15 * (attempt + 1)
+            logger.warning("Cohere 429 rate limit hit; retrying in {}s", wait_s)
+            time.sleep(wait_s)
+
+    if response is None:
+        return []
 
     reranked: list[dict] = []
     for item in response.results:
+        score = float(item.relevance_score)
+        if score < min_score:
+            continue
         source_chunk = chunks[item.index]
         reranked.append(
             {
                 **source_chunk,
-                "rerank_score": round(float(item.relevance_score), 4),
+                "rerank_score": round(score, 4),
             }
         )
+
+    if not reranked and response.results:
+        for item in response.results[:2]:
+            source_chunk = chunks[item.index]
+            reranked.append(
+                {
+                    **source_chunk,
+                    "rerank_score": round(float(item.relevance_score), 4),
+                }
+            )
+
     return reranked
 
 
 @observe(name="rerank")
 def rerank(
-    model: Any, query: str, chunks: list[dict], top_k: int = 7
+    model: Any,
+    query: str,
+    chunks: list[dict],
+    top_k: int = 7,
+    min_score: float | None = None,
 ) -> list[dict]:
     if not chunks:
         logger.warning("rerank function is called with empty list of chunks")
         return []
 
+    threshold = (
+        float(settings.rerank_threshold)
+        if min_score is None
+        else float(min_score)
+    )
     provider = _get_provider()
     if provider == "oss":
-        ranked = _rerank_oss(model, query, chunks, top_k)
+        ranked = _rerank_oss(model, query, chunks, top_k, threshold)
     elif provider in {"api", "cohere"}:
-        ranked = _rerank_cohere(model, query, chunks, top_k)
+        ranked = _rerank_cohere(model, query, chunks, top_k, threshold)
     else:
         raise ValueError(f"Unsupported reranker_provider: {provider!r}")
 
