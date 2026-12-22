@@ -494,11 +494,15 @@
         }
       }
 
-      // Documents List (GET /documents)
+      // Documents List (GET /api/demo/documents with fallback to GET /documents)
       async function loadDocuments() {
         const listEl = $("docs-list");
         try {
-          const res = await fetch(`${API_BASE}/documents`, { method: "GET" });
+          const headers = { "X-Guest-Id": state.sessionId };
+          let res = await fetch(`${API_BASE}/api/demo/documents`, { method: "GET", headers });
+          if (res.status === 404 || res.status === 405) {
+            res = await fetch(`${API_BASE}/documents`, { method: "GET", headers });
+          }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           const docs = Array.isArray(data) ? data : (data.documents || []);
@@ -511,8 +515,13 @@
           }
 
           listEl.innerHTML = docs.map((doc) => {
-            const name = typeof doc === "string" ? doc : (doc.filename || doc.name || doc.source || "Document.pdf");
-            const chunks = typeof doc === "object" && doc.chunks_indexed != null ? `${doc.chunks_indexed} chunks` : "";
+            const name = typeof doc === "string"
+              ? doc
+              : (doc.filename || doc.name || doc.source || doc.file_name || "Document.pdf");
+            const chunkCount = typeof doc === "object"
+              ? (doc.chunks_indexed ?? doc.chunks ?? null)
+              : null;
+            const chunks = chunkCount != null ? `${chunkCount} chunks` : "";
             return `
               <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#090d16] border border-[#1e293b] hover:border-slate-700 transition">
                 <div class="flex items-center gap-2 min-w-0">
@@ -532,11 +541,15 @@
         }
       }
 
-      // Clear Documents (DELETE /documents)
+      // Clear Documents (DELETE /api/demo/documents with fallback to DELETE /documents)
       $("clear-docs-btn").addEventListener("click", async () => {
         if (!window.confirm("Clear all indexed documents from the vector store?")) return;
         try {
-          const res = await fetch(`${API_BASE}/documents`, { method: "DELETE" });
+          const headers = { "X-Guest-Id": state.sessionId };
+          let res = await fetch(`${API_BASE}/api/demo/documents`, { method: "DELETE", headers });
+          if (res.status === 404 || res.status === 405) {
+            res = await fetch(`${API_BASE}/documents`, { method: "DELETE", headers });
+          }
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || `HTTP ${res.status}`);
@@ -546,11 +559,6 @@
         } catch (err) {
           showToast(`Failed to clear index: ${err.message}`, "error");
         }
-      });
-
-      $("refresh-docs-btn").addEventListener("click", () => {
-        loadDocuments();
-        showToast("Document list refreshed.", "info");
       });
 
       // PDF Upload (POST /upload with XMLHttpRequest for upload progress)
