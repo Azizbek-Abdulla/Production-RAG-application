@@ -95,30 +95,56 @@
         </div>
       </div>
 
-      <!-- RAGAS Benchmark Proof Card -->
+            <!-- RAGAS Benchmark Proof Card -->
       <div class="rounded-xl bg-[#090d16] border border-[#1e293b] p-3 space-y-2.5">
         <div class="flex items-center justify-between">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">RAGAS Proof</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">RAGAS Proof (30 Qs)</span>
           <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">Verified</span>
         </div>
-        <div class="grid grid-cols-3 gap-1.5 text-center">
-          <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-2 px-1">
-            <div class="text-xs font-mono font-semibold text-emerald-400">96.7%</div>
-            <div class="text-[9px] text-slate-400 mt-0.5">Faithful</div>
+
+        <!-- Live Cloud Runtime -->
+        <div class="space-y-1.5">
+          <div class="text-[10px] font-mono text-indigo-300 text-center bg-[#0d1322] border border-indigo-500/30 rounded-md py-1 px-2">
+            Live: OpenAI Emb + BM25 RRF + Cohere
           </div>
-          <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-2 px-1">
-            <div class="text-xs font-mono font-semibold text-indigo-400">98.6%</div>
-            <div class="text-[9px] text-slate-400 mt-0.5">Precision</div>
-          </div>
-          <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-2 px-1">
-            <div class="text-xs font-mono font-semibold text-cyan-400">91.7%</div>
-            <div class="text-[9px] text-slate-400 mt-0.5">Recall</div>
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-emerald-400">96.9%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Faithful</div>
+            </div>
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-indigo-400">95.3%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Precision</div>
+            </div>
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-cyan-400">94.7%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Recall</div>
+            </div>
           </div>
         </div>
-        <div class="text-[10px] font-mono text-slate-400 text-center bg-[#0d1322] border border-[#1e293b] rounded-md py-1 px-2">
-          BGE-M3 + BM25 RRF + Cohere
+
+        <!-- BGE-M3 Eval Run -->
+        <div class="space-y-1.5 pt-2 border-t border-[#1e293b]">
+          <div class="text-[10px] font-mono text-slate-400 text-center bg-[#0d1322] border border-[#1e293b] rounded-md py-1 px-2">
+            Eval: BGE-M3 + BM25 RRF + Cohere
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center">
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-emerald-400/90">96.7%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Faithful</div>
+            </div>
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-indigo-400/90">98.6%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Precision</div>
+            </div>
+            <div class="rounded-lg bg-[#0d1322] border border-[#1e293b] py-1.5 px-1">
+              <div class="text-xs font-mono font-semibold text-cyan-400/90">91.7%</div>
+              <div class="text-[9px] text-slate-400 mt-0.5">Recall</div>
+            </div>
+          </div>
         </div>
       </div>
+
 
       <!-- PDF Upload Zone -->
       <div class="space-y-2">
@@ -245,7 +271,8 @@
             </h2>
             <p class="text-sm text-slate-400 max-w-xl mx-auto leading-relaxed">
               Ask factual, cross-lingual, or multi-hop questions across your indexed PDFs.
-              Every answer is grounded in hybrid <span class="font-mono text-slate-300">BGE-M3 + BM25 RRF</span> retrieval,
+              Every answer is grounded in hybrid <span class="font-mono text-slate-300">OpenAI + BM25 RRF</span> retrieval
+              (<span class="font-mono text-slate-300">BGE-M3</span> supported via config),
               reranked by <span class="font-mono text-slate-300">Cohere</span>, and verified with expandable page-level evidence.
             </p>
           </div>

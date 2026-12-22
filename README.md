@@ -46,7 +46,8 @@ Evaluated on a **30-question cross-lingual golden dataset** (`eval/dataset.jsonl
 | **1. Baseline (`full_api`)** — Dense retrieval + API LLM | 0.849 | 0.615 | 0.901 | 0.936 | 12.17s | — | High latency & unranked noisy chunks causing hallucinations |
 | **2. Open-Source Hybrid (`hybrid_oss_v2`)** — BGE-M3 + BM25 | 0.829 | 0.700 | 0.854 | 0.892 | 17.66s | `$0.000` | Eliminated vendor lock-in; improved cross-lingual relevancy (+8.5%) |
 | **3. Production Budget (`hybrid_bge_cohere_v2`)** — Hybrid + Cohere Rerank | 0.929 | 0.781 | 0.897 | 0.839 | 16.15s | **`$0.011`** | Cross-encoder reranking filtered noisy chunks (+10.0% faithfulness) |
-| **4. Production Flagship (`hybrid_bge_cohere_v3_gpt41`)** — Hybrid + Cohere + GPT-4.1 | **0.967** | **0.771** *(0.801 in v3.1)* | **0.986** | **0.917** | **6.57s** | **`$0.163`** | Stronger multi-page synthesis + citation cleanup (**2x faster**) |
+| **4. Production Flagship (`hybrid_bge_cohere_v3_gpt41`)** — Hybrid + Cohere + GPT-4.1 | 0.967 | 0.771 *(0.801 in v3.1)* | **0.986** | 0.917 | **6.57s** | `$0.163` | Stronger multi-page synthesis + citation cleanup (**2x faster**) |
+| **5. Live Cloud (`hybrid_openai_cohere_live`)** — OpenAI + BM25 + Cohere v3.5 | **0.969** | **0.828** | 0.953 | **0.947** | 7.02s | `$0.204` | Lean 1536-dim API setup for `t3.micro` (+3.0% recall) |
 
 ### Evaluation Highlights & Guardrails
 
