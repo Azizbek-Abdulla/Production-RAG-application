@@ -181,9 +181,9 @@ cp .env.example .env
 
 # 4. Run FastAPI server (serves both UI at / and Swagger at /docs)
 uvicorn app.main:app --reload
-        ```
+```
 
-        ### Run Tests & Evaluation
+### Run Tests & Evaluation
 
 ```bash
 # Lint & unit/API tests
