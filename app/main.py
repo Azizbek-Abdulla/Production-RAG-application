@@ -179,15 +179,6 @@ def demo_upload_document(request: Request, file: UploadFile = File(...)):
     check_guest_quota(request)
     return _handle_pdf_upload(file)
 
-@demo_router.get("/documents", status_code=status.HTTP_200_OK)
-def demo_list_documents():
-    """Return the pre-indexed demo document."""
-    docs = []
-    if DEMO_PDF_PATH.exists():
-        docs.append({"filename": DEMO_PDF_PATH.name})
-    return {"documents": docs}
-
-
 @demo_router.post(
     "/sessions/{session_id}/messages",
     response_model=MessageResponse,
