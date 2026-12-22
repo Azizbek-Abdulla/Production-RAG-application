@@ -494,7 +494,7 @@
         }
       }
 
-      // Documents List (GET /api/demo/documents with fallback to GET /documents)
+            // Documents List (GET /api/demo/documents with fallback to GET /documents)
       async function loadDocuments() {
         const listEl = $("docs-list");
         try {
@@ -523,7 +523,8 @@
               : null;
             const chunks = chunkCount != null ? `${chunkCount} chunks` : "";
             return `
-              <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#090d16] border border-[#1e293b] hover:border-slate-700 transition">
+              <a href="${API_BASE}/api/demo/documents/${encodeURIComponent(name)}" target="_blank" rel="noopener"
+                class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#090d16] border border-[#1e293b] hover:border-indigo-500/60 transition">
                 <div class="flex items-center gap-2 min-w-0">
                   <svg class="w-3.5 h-3.5 text-rose-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -531,7 +532,7 @@
                   <span class="text-[11px] font-mono text-slate-200 truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
                 </div>
                 ${chunks ? `<span class="text-[10px] font-mono text-slate-500 shrink-0">${escapeHtml(chunks)}</span>` : ""}
-              </div>
+              </a>
             `;
           }).join("");
         } catch {

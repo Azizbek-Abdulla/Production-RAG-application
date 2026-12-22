@@ -188,6 +188,15 @@ def demo_create_message(session_id: str, body: MessageCreateRequest, request: Re
     check_guest_quota(request)
     return create_session_message(query=body.query, session_id=session_id)
 
+@demo_router.get("/documents/{filename}", include_in_schema=False)
+def demo_view_document(filename: str):
+    if filename == DEMO_PDF_PATH.name and DEMO_PDF_PATH.exists():
+        return FileResponse(
+            DEMO_PDF_PATH,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{DEMO_PDF_PATH.name}"'},
+        )
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF preview not available.")
 
 app.include_router(router=router)
 app.include_router(router=demo_router)
