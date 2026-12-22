@@ -2,6 +2,7 @@
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)
 ![RAGAS Faithfulness](https://img.shields.io/badge/RAGAS%20Faithfulness-96.7%25-brightgreen.svg)
+![System Architecture](assets/architecture.png)
 
 # Production Agentic Hybrid RAG Assistant (`UZ / RU / EN`)
 
@@ -128,7 +129,23 @@ Production-RAG-application/
 ```
 
 ---
+## Stack
 
+| Layer | Technology | Why |
+| --- | --- | --- |
+| API | FastAPI + uvicorn | async-native, OpenAPI + guest demo UI |
+| Orchestration | LangGraph | conditional routing, tool calling, per-node traces |
+| Parsing | PyMuPDF (`fitz`) | C-backed fast PDF parsing under 1 GiB RAM |
+| Embeddings | `BAAI/bge-m3` (1024-dim) | multilingual UZ/RU/EN dense + sparse vectors |
+| Keyword search | `Qdrant/bm25` (fastembed) | exact entity, date, and number recall |
+| Reranker | Cohere Rerank / BGE-reranker | filters noisy chunks; 98.6% context precision |
+| Vector DB | Qdrant Cloud | managed HNSW + RRF without EC2 RAM bloat |
+| LLM (generation) | GPT-4.1 / Qwen / API | multi-page synthesis with inline `[C1]` citations |
+| LLM (eval judge) | GPT-4.1 / GPT-4o-mini | RAGAS faithfulness, relevancy, precision, recall |
+| Memory | SQLite (WAL) | persistent session history on `t3.micro` |
+| Tracing | Langfuse | per-node spans, latency & token telemetry |
+| Edge / Proxy | Nginx + Certbot | HTTPS reverse proxy at `hybrid-rag.duckdns.org` |
+| Security | `X-API-Key` + Guest Quota | rate limits, AST calculator, XSS escaping |
 ## 🚀 Quick Start (Local Development)
 
 ```bash
