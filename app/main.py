@@ -38,6 +38,7 @@ DEMO_PDF_PATH = Path("data/demo_sample.pdf")
 MAX_GUEST_QUERIES = 5
 guest_query_counts: dict[str, int] = defaultdict(int)
 upload_semaphore = threading.Semaphore(2)
+demo_uploaded_docs: list[str] = []
 
 
 def check_guest_quota(request: Request) -> None:
@@ -81,6 +82,7 @@ router = APIRouter(
     dependencies=[Depends(verify_api_key)],
 )
 
+demo_router = APIRouter(prefix="/api/demo", tags=["Public Demo"])
 
 @app.get("/", include_in_schema=False)
 def serve_home():
@@ -113,12 +115,26 @@ def _handle_pdf_upload(file: UploadFile) -> DocumentResponse:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
             shutil.copyfileobj(file.file, tmp)
             tmp_path = tmp.name
-        return ingest_document(file_path=Path(tmp_path), filename=file.filename)
+        result = ingest_document(file_path=Path(tmp_path), filename=file.filename)
+        if file.filename not in demo_uploaded_docs:
+            demo_uploaded_docs.append(file.filename)
+        return result
     finally:
         upload_semaphore.release()
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
 
+@router.get("/documents", status_code=status.HTTP_200_OK)
+@demo_router.get("/documents", status_code=status.HTTP_200_OK)
+def demo_list_documents():
+    """Return the pre-indexed demo document and any guest-uploaded PDFs."""
+    names: list[str] = []
+    if DEMO_PDF_PATH.exists():
+        names.append(DEMO_PDF_PATH.name)
+    for name in demo_uploaded_docs:
+        if name not in names:
+            names.append(name)
+    return {"documents": [{"filename": name} for name in names]}
 
 @router.post("/documents", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
 def documents(file: UploadFile = File(...)):

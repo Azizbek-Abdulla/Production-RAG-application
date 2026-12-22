@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     openai_api_key: str = Field(default=...)
     model_backend: str = Field(default="api")  # "api" or "oss"
-    embedding_backend: str = Field(default="oss")  # "api", "", "oss" or
+    embedding_backend: str = Field(default="api")  # "api", "", "oss" or
     # "siliconflow_embedding_model"
     api_model: str = Field(default="gpt-4o-mini")
     oss_base_url: str = Field(default="http://localhost:11434/v1")
@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     oss_reranker_model: str = Field(default="BAAI/bge-reranker-v2-m3")
     cohere_api_key: str | None = Field(default=None)
     reranker_top_k: int = Field(default=5)
-    rerank_threshold: float = Field(default=0.35)
+    rerank_threshold: float = Field(default=0.22)
 
     retrieval_top_k: int = Field(default=20)
     hybrid_enabled: bool = Field(default=True)
